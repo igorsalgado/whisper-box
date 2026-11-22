@@ -764,6 +764,20 @@ class PathTest(CallMixin, unittest.TestCase):
         self.assertTrue(arguments[arguments.index('--volume') + 1].endswith(':/source/recording.wav:ro'))
 
 
+class JobIdPatternTest(unittest.TestCase):
+    def test_wrapper_pattern_matches_package_pattern(self):
+        from whisper_box.config import JOB_ID_PATTERN
+        self.assertEqual(wrapper.JOB_ID_PATTERN.pattern, JOB_ID_PATTERN)
+
+
+class HostJoinTest(unittest.TestCase):
+    def test_style_follows_root(self):
+        from whisper_box.config import host_join
+        self.assertEqual(host_join(r'C:\x', 'saida', 'a'), r'C:\x\saida\a')
+        self.assertEqual(host_join('C:/x', 'saida'), r'C:/x\saida')
+        self.assertEqual(host_join('/home/x', 'saida', 'a'), '/home/x/saida/a')
+
+
 class LifecycleArgumentsTest(unittest.TestCase):
     def test_start_and_painel_arguments(self):
         self.assertEqual(wrapper.start_arguments(),

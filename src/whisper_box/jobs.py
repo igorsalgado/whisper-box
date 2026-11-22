@@ -1,6 +1,5 @@
 import hashlib
 import json
-import ntpath
 import os
 import shutil
 import time
@@ -8,7 +7,7 @@ import uuid
 from datetime import datetime, time as day_time, timedelta, timezone
 from pathlib import Path
 
-from .config import BoxError, Settings, effective_config, stall_seconds
+from .config import BoxError, Settings, effective_config, host_join, stall_seconds
 from .model import read_manifest, sha256_file
 from .store import Store
 
@@ -111,9 +110,8 @@ def complete_output(settings: Settings, job: dict) -> bool:
 
 
 def host_files(settings: Settings, job_id: str) -> dict:
-    join = ntpath.join if "\\" in settings.host_root else os.path.join
     return {
-        key: join(settings.host_root, "saida", job_id, name)
+        key: host_join(settings.host_root, "saida", job_id, name)
         if settings.host_root else str(settings.outputs / job_id / name)
         for key, name in ARTIFACTS.items()
     }

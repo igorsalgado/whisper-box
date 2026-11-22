@@ -5,13 +5,10 @@ transcrições e nunca expõe caminhos do host nas respostas.
 """
 import json
 import mimetypes
-import ntpath
 import os
-import posixpath
 import re
 import shutil
 import signal
-import sys
 import threading
 import time
 import uuid
@@ -21,7 +18,8 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from . import jobs
-from .config import BoxError, Settings
+from .config import (JOB_ID_PATTERN as ID_PATTERN, SWEEP_INTERVAL, BoxError, Settings, host_join,
+                     log)
 from .model import read_manifest
 from .retention import tree_bytes
 from .store import Store
@@ -29,12 +27,10 @@ from .store import Store
 INTERNAL_PORT = 8765
 STAGING_DAYS_DEFAULT = 7
 DISK_WARN_GIB_DEFAULT = 5
-SWEEP_INTERVAL = 3600
 SIZE_CACHE_SECONDS = 60
 CHUNK_LIMIT = 16 * 1024 * 1024
 RECORDING_LIMIT = 2 * 1024 ** 3
 JSON_LIMIT = 4096
-ID_PATTERN = r"[0-9a-f]{32}"
 LANGUAGES = {"pt", "en", "es", "auto"}
 EXTENSIONS = {
     "audio/webm": ".webm", "video/webm": ".webm", "audio/ogg": ".ogg", "video/ogg": ".ogg",
@@ -54,11 +50,6 @@ STATUS_BY_CODE = {
     "worker_unavailable": 503, "model_not_ready": 503, "invalid_language": 400,
     "job_not_found": 404, "input_not_found": 404, "input_changed": 409,
 }
-
-
-def log(event: str, **fields):
-    print(json.dumps({"event": event, "timestamp": time.time(), **fields}, ensure_ascii=False),
-          file=sys.stderr, flush=True)
 
 
 class HttpError(Exception):
@@ -515,8 +506,7 @@ class Handler(BaseHTTPRequestHandler):
         root = self.server.settings.host_root
         if not root:
             return None
-        join = ntpath.join if "\\" in root or re.match(r"[A-Za-z]:", root) else posixpath.join
-        return join(root, "saida", job_id)
+        return host_join(root, "saida", job_id)
 
     def _summary(self, job: dict) -> dict:
         item = {"job_id": job["id"], "status": job["status"], "progress_seconds": job["progress"],

@@ -1,8 +1,32 @@
+import json
+import ntpath
 import os
+import posixpath
+import re
+import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
 from . import __version__
+
+
+# Precisa ficar igual a JOB_ID_PATTERN de whisper-box.py (o wrapper de host não importa o pacote;
+# tests/test_wrapper.py confere a igualdade).
+JOB_ID_PATTERN = r"[0-9a-f]{32}"
+JOB_ID = re.compile(JOB_ID_PATTERN)
+SWEEP_INTERVAL = 3600
+
+
+def log(event: str, **fields):
+    print(json.dumps({"event": event, "timestamp": time.time(), **fields}, ensure_ascii=False),
+          file=sys.stderr, flush=True)
+
+
+def host_join(root: str, *parts: str) -> str:
+    """Junta caminhos no estilo do host (Windows ou POSIX), deduzido da raiz informada."""
+    join = ntpath.join if "\\" in root or re.match(r"[A-Za-z]:", root) else posixpath.join
+    return join(root, *parts)
 
 
 class BoxError(Exception):

@@ -10,11 +10,10 @@ import shutil
 import time
 from pathlib import Path
 
-from .config import BoxError, Settings
+from .config import JOB_ID, BoxError, Settings
 from .jobs import complete_output
 from .store import Store
 
-JOB_ID = re.compile(r"[0-9a-f]{32}")
 DAY = 86400
 DEFAULT_POLICY = "delete"
 MARKER = "retention.json"

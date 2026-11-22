@@ -35,6 +35,7 @@ USE_EXEC = True
 LIFECYCLE_COMMANDS = ("start", "stop")
 ARTIFACTS = ("text", "srt", "segments", "metadata")
 IMAGE = "whisper-box:local"
+# Precisa ficar igual a JOB_ID_PATTERN de src/whisper_box/config.py (este wrapper não importa o pacote).
 JOB_ID_PATTERN = re.compile(r"[0-9a-f]{32}")
 RETRY_DELAYS = (2, 5)  # esperas (s) das novas tentativas após falha transitória do Docker
 JOB_TIMEOUT = 120  # status, result, list

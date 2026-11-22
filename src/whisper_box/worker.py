@@ -2,23 +2,17 @@ import fcntl
 import json
 import os
 import signal
-import sys
 import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from .config import BoxError, Settings, cpu_threads, runtime_config, stall_seconds
+from .config import BoxError, SWEEP_INTERVAL, Settings, cpu_threads, log, runtime_config, stall_seconds
 from .jobs import complete_output
 from .model import read_manifest
 from .retention import (apply_input_retention, clean_partial, parse_policy, retention_start,
                         sweep_inputs)
 from .store import Store
-
-
-def log(event: str, **fields):
-    print(json.dumps({"event": event, "timestamp": time.time(), **fields}, ensure_ascii=False),
-          file=sys.stderr, flush=True)
 
 
 @contextmanager
@@ -75,9 +69,6 @@ def heartbeat(settings: Settings, stop: threading.Event, current: dict = None, l
                 log("heartbeat_failed", exception_type=type(exc).__name__)
             failing = True
         stop.wait(3)
-
-
-SWEEP_INTERVAL = 3600
 
 
 def input_policy() -> tuple:
