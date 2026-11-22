@@ -136,7 +136,7 @@ Escopo: serviço `painel` no Compose (`python -m whisper_box painel`), interface
 
 ## Revisão de 20/11/2026 — contrato do motor (A03)
 
-Escopo: [A03](actions/A03-contrato-do-motor.md), achados I1 a I6, comando `list` e itens menores. Sem mudança de inferência (`pipeline_version` e `effective_config` intactos). Ambiente: Windows 11, Python 3.14.3 no host, Docker Desktop (engine Linux) e Compose 5.1.0.
+Escopo: A03, achados I1 a I6, comando `list` e itens menores. Sem mudança de inferência (`pipeline_version` e `effective_config` intactos). Ambiente: Windows 11, Python 3.14.3 no host, Docker Desktop (engine Linux) e Compose 5.1.0.
 
 | Verificação | Resultado |
 | --- | --- |
@@ -160,7 +160,7 @@ Decisões e desvios:
 
 ## Revisão de 20/11/2026 — retenção e limpeza de disco (A04)
 
-Escopo: [A04](actions/A04-retencao-e-limpeza-de-disco.md). Sem mudança de inferência (`pipeline_version` e `effective_config` intactos). Decisão D1 do usuário: o padrão é **apagar `entrada/<job_id>/` após sucesso verificado** (`WHISPER_BOX_INPUT_RETENTION=delete`; `keep` e `<N>d` disponíveis).
+Escopo: A04. Sem mudança de inferência (`pipeline_version` e `effective_config` intactos). Decisão D1 do usuário: o padrão é **apagar `entrada/<job_id>/` após sucesso verificado** (`WHISPER_BOX_INPUT_RETENTION=delete`; `keep` e `<N>d` disponíveis).
 
 | Verificação | Resultado |
 | --- | --- |
@@ -183,7 +183,7 @@ Pendências e observações:
 
 ## Revisão de 20/11/2026 — skill de análise (A05)
 
-Escopo: [A05](actions/A05-skill-de-analise.md), decisão D2 (1 arquivo, `analises/<job_id>/analise.md`). Sem mudança no motor, no banco, no compose nem na imagem. Nenhum conteúdo de reunião foi lido ou registrado.
+Escopo: A05, decisão D2 (1 arquivo, `analises/<job_id>/analise.md`). Sem mudança no motor, no banco, no compose nem na imagem. Nenhum conteúdo de reunião foi lido ou registrado.
 
 | Verificação | Resultado |
 | --- | --- |
@@ -196,7 +196,7 @@ Não ensaiado: uso real da skill por um agente (critérios 1, 5, 6 e as métrica
 
 ## Revisão de 20/11/2026 — desempenho e robustez do motor (A06)
 
-Escopo: [A06](actions/A06-desempenho-e-robustez-do-motor.md). Regra aplicada: **medir antes de mudar**. Decisão D4: o checkpoint por bloco (tarefa 6) **não foi implementado**; só a instrumentação que permite decidir depois. Ambiente: Windows 11, i5-12450H (12 threads lógicas), Docker Desktop com 12 CPUs e cerca de 5,8 GiB para a VM, Python 3.14.3 no host.
+Escopo: A06. Regra aplicada: **medir antes de mudar**. Decisão D4: o checkpoint por bloco (tarefa 6) **não foi implementado**; só a instrumentação que permite decidir depois. Ambiente: Windows 11, i5-12450H (12 threads lógicas), Docker Desktop com 12 CPUs e cerca de 5,8 GiB para a VM, Python 3.14.3 no host.
 
 ### Linha de base (código anterior à A06)
 

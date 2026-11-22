@@ -125,7 +125,7 @@ Em Linux, arquivos criados pelo container pertencem ao `root`: são legíveis, m
 
 ## Mais detalhes
 
-[docs/VALIDACAO.md](docs/VALIDACAO.md) (medições) · [docs/painel-api.md](docs/painel-api.md) (API do painel) · [A01](docs/actions/A01-transcricao-offline-docker.md) (motor e CLI) · [A02](docs/actions/A02-captura-ingestao-analise.md) (captura, painel e análise). Motor: [faster-whisper](https://github.com/SYSTRAN/faster-whisper), [CTranslate2](https://github.com/OpenNMT/CTranslate2), [PyAV](https://pyav.org/docs/stable/) e [Systran/faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small), cada um com sua licença. O projeto ainda não define licença própria.
+[docs/VALIDACAO.md](docs/VALIDACAO.md) (medições) · [docs/painel-api.md](docs/painel-api.md) (API do painel). Motor: [faster-whisper](https://github.com/SYSTRAN/faster-whisper), [CTranslate2](https://github.com/OpenNMT/CTranslate2), [PyAV](https://pyav.org/docs/stable/) e [Systran/faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small), cada um com sua licença. O projeto ainda não define licença própria.
 
 ---
 
@@ -346,4 +346,4 @@ Variáveis de ambiente: `WHISPER_BOX_CPUS` (CPUs do worker, padrão 2; define ta
 
 ## Se pedirem para alterar o projeto
 
-Operar e desenvolver são tarefas diferentes. Para mudar código, testes ou documentação, siga [AGENTS.md](AGENTS.md) (regras por componente, testes em Docker e Git). Evidências medidas: [docs/VALIDACAO.md](docs/VALIDACAO.md). Contratos: [A01](docs/actions/A01-transcricao-offline-docker.md) (motor e CLI) e [A02](docs/actions/A02-captura-ingestao-analise.md) (captura, painel e análise).
+Operar e desenvolver são tarefas diferentes. Para mudar código, testes ou documentação, siga [AGENTS.md](AGENTS.md) (regras por componente, testes em Docker e Git). Evidências medidas: [docs/VALIDACAO.md](docs/VALIDACAO.md). Contrato do painel: [docs/painel-api.md](docs/painel-api.md); o contrato da CLI é a seção “Referência” acima.

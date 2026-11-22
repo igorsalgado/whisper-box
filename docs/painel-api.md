@@ -1,6 +1,6 @@
-# Painel — contrato da API local (A02, F3 adiantada)
+# Painel — contrato da API local
 
-Servidor: `python -m whisper_box painel` (biblioteca padrão, `ThreadingHTTPServer`, escuta em `0.0.0.0:8765` dentro do container) no serviço `painel` do Compose, publicado só em `127.0.0.1:${WHISPER_BOX_PAINEL_PORT:-8765}`. Serve os arquivos estáticos de `/srv/painel` (pasta `painel/` do repositório, montada somente leitura) e a API abaixo. O worker continua com `network_mode: none`; o painel o alcança apenas pela fila no volume `state`. Visão geral e decisões: [A02](actions/A02-captura-ingestao-analise.md).
+Servidor: `python -m whisper_box painel` (biblioteca padrão, `ThreadingHTTPServer`, escuta em `0.0.0.0:8765` dentro do container) no serviço `painel` do Compose, publicado só em `127.0.0.1:${WHISPER_BOX_PAINEL_PORT:-8765}`. Serve os arquivos estáticos de `/srv/painel` (pasta `painel/` do repositório, montada somente leitura) e a API abaixo. O worker continua com `network_mode: none`; o painel o alcança apenas pela fila no volume `state`.
 
 ## Segurança (todas as rotas)
 

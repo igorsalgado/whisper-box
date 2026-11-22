@@ -5,6 +5,10 @@
 /estado/
 /modelos/
 /logs/
+
+# Planos de trabalho e revisões de processo (locais)
+/docs/actions/
+/docs/design/
 /tmp/
 
 # Credenciais e configuração privada
@@ -29,3 +33,4 @@ Thumbs.db
 # Perfil do navegador do painel
 /.navegador/
 /.claude/worktrees/
+/.github/

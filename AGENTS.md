@@ -48,7 +48,7 @@ python tests/smoke.py --input CAMINHO                       # ensaio real, com m
 - `prepare` constrói a imagem com `--build-arg SOURCE_DIGEST` (digest de `Dockerfile`, `requirements.lock`, `src/**/*.py` e `whisper-box.py`, gravado no rótulo `whisper-box.source-digest`); o `doctor` compara com o código local e indica `rebuild` se divergir. Imagem sem rótulo (`docker compose build worker` direto) não é comparável e é aceita.
 - Todo erro de comando de job posterior ao envio inclui `job_id`; stdout recebe sempre um único JSON e exceções inesperadas viram `operational_error` (código 1) sem traceback. `error` só existe em trabalhos `failed`.
 - Para atualizar código ou dependências: `python whisper-box.py stop`, reconstrua a imagem (`docker compose build worker`) e execute `start`. Os dados ficam fora da imagem. Não há migração automática de schemas de versões futuras. Arquivos em `painel/` não exigem rebuild.
-- Registre medições e ensaios em [docs/VALIDACAO.md](docs/VALIDACAO.md). Contratos: [A01](docs/actions/A01-transcricao-offline-docker.md) (motor e CLI) e [A02](docs/actions/A02-captura-ingestao-analise.md) (captura, painel, análise).
+- Registre medições e ensaios em [docs/VALIDACAO.md](docs/VALIDACAO.md). Contratos: seção “Referência” do README (CLI) e [docs/painel-api.md](docs/painel-api.md) (painel). Planos de trabalho (`docs/actions/`, `docs/design/`) são locais e ficam fora do Git.
 
 ### Privacidade
 
