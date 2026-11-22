@@ -1,0 +1,34 @@
+# Changelog
+
+Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem [SemVer](https://semver.org/lang/pt-BR/).
+
+## [1.0.0] — 2026-11-22
+
+Primeira versão estável: gravar no painel, transcrever localmente e analisar o texto com um agente.
+
+### Funcionalidades
+
+- **Motor offline:** faster-whisper `small`/`int8` em CPU, dentro do Docker, com fila SQLite persistente, deduplicação por conteúdo, até três tentativas e resultados com hashes verificados (`manifest.json`).
+- **Wrapper de host** `whisper-box.py` (só biblioteca padrão, Python 3.8+): `doctor`, `prepare`, `transcribe`, `submit`, `wait`, `status`, `result`, `list`, `purge`, `start`, `stop`, `logs` e `painel`, com um JSON em stdout e códigos de saída 0 a 4.
+- **Painel desktop** (Edge/Chrome em modo app): grava áudio do sistema e microfone, pausa e retoma, envia em pedaços de 5 s, acompanha a fila e abre a pasta do resultado por um ajudante local com token.
+- **Análise por agente** (A05): skill `whisper-box-analise` e receita no AGENTS.md geram `analises/<job_id>/analise.md` com resumo, decisões, tarefas e horários verificados por `tests/check_analise.py`.
+- **Retenção e limpeza** (A04): cópia de entrada apagada após sucesso verificado (`WHISPER_BOX_INPUT_RETENTION`), `purge` com dry-run por padrão, limpeza de parciais e de gravações abandonadas, aviso de pouco espaço em disco.
+- **Desempenho e observabilidade** (A06): CPUs configuráveis (`WHISPER_BOX_CPUS`), consultas via `exec`, métricas `rtf`, `queue_wait_seconds` e `peak_memory_bytes`, comando `health` e aviso `job_stalled`.
+- **Instalação com IA:** prompt pronto no README para um agente instalar tudo pedindo permissão.
+
+### Segurança
+
+- Worker e containers de CLI sem rede (`network_mode: none`); painel publicado só em `127.0.0.1`, com validação de `Host`/`Origin`.
+- Containers com sistema de arquivos somente leitura, sem capabilities e com `no-new-privileges` (A07).
+- CI no GitHub Actions roda a suíte em Docker a cada push e pull request (A07).
+
+### Decisões
+
+- **Salvamento por bloco (retomada parcial): adiado.** Hoje um worker interrompido recomeça o arquivo do zero (até três tentativas). Medido: 23 min de áudio levam cerca de 3 min em CPU, então o custo de recomeçar é baixo para reuniões típicas, e retomar por bloco exige checkpoint de segmentos, mudança do formato de `.partial/` e novo `pipeline_version`. Reavaliar quando o log (`attempts` > 1 em `job_succeeded`) mostrar reinícios frequentes em gravações longas.
+- **`pipeline_version` continua `0.1.0`:** a inferência não mudou; alterar esse valor reprocessaria todas as mídias já transcritas (ele entra na deduplicação). A versão do produto é a tag `v1.0.0`.
+- **Licença MIT.** Dependências (faster-whisper, CTranslate2, PyAV) e o modelo Systran/faster-whisper-small mantêm suas próprias licenças.
+
+### Limitações conhecidas
+
+- Validado em Windows com Docker Linux amd64; Linux, macOS e ARM sem ensaio completo.
+- Sem identificação de falantes; transcrição automática pode exigir revisão.
