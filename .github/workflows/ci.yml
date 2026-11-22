@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  suite:
+    name: Suíte no Docker (sem rede)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir a imagem
+        run: docker compose build worker
+      - name: Rodar a suíte
+        run: docker compose --profile test run --rm --no-deps -T test
+
+  wrapper-py38:
+    name: Wrapper em Python 3.8
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Imagem oficial em vez de setup-python: os runners ubuntu-24.04 nao trazem mais o 3.8.
+    container: python:3.8-slim
+    steps:
+      - uses: actions/checkout@v4
+      - run: python --version
+      - name: Compilar o wrapper (sintaxe 3.8)
+        run: python -m py_compile whisper-box.py
+      - name: Comando sem Docker responde com JSON e código 3
+        run: |
+          set +e
+          out="$(python whisper-box.py --help)"
+          code=$?
+          echo "$out"
+          test "$code" -eq 3
+          echo "$out" | grep -q '"invalid_arguments"'
