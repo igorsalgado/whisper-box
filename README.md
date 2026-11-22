@@ -110,7 +110,7 @@ Em Linux, arquivos criados pelo container pertencem ao `root`: são legíveis, m
 ## Privacidade e segurança
 
 - Captura e transcrição são **100% locais**: o áudio nunca sai da máquina e nenhuma API de transcrição em nuvem é usada.
-- O worker roda sem rede (`network_mode: none`). Apenas o `prepare` usa internet.
+- O worker roda sem rede (`network_mode: none`), sem capabilities (`cap_drop: ALL`, `no-new-privileges`) e com o sistema de arquivos do container somente leitura; só escreve no volume de estado e nas pastas `entrada/` e `saida/`. Apenas o `prepare` usa internet.
 - O painel é o único serviço com rede e só escuta em `127.0.0.1` (porta 8765, ou `WHISPER_BOX_PAINEL_PORT`). Valida `Host` e `Origin` e roda sem capabilities e com sistema de arquivos somente leitura.
 - A análise do texto por um agente (ata, resumo, decisões) é permitida. Essa é uma decisão deste projeto pessoal. Só o texto pedido é lido, e o áudio nunca é enviado.
 

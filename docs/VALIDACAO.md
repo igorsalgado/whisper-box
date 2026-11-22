@@ -246,6 +246,22 @@ Limitações da medição: um único tipo de áudio (TTS, sem ruído, sem pausas
 
 Sem uso real suficiente para decidir. O que passa a existir para decidir depois: `interruptions` e `attempt` em `metadados.json`, eventos `job_started` repetidos por `job_id` nos logs, `job_stalled`, `rtf` e `peak_memory_bytes` por job. Custo de referência: a 0,14 de RTF, perder 55 min de uma gravação de 1 h custa cerca de 8 min de reprocessamento por tentativa; o limite continua em 3 tentativas. Critério sugerido para reabrir: duas ou mais interrupções em gravações acima de 30 min.
 
+## Revisão de 22/11/2026 — endurecimento e CI (A07)
+
+Worker, `cli`, `prepare` e `test` passaram a herdar de `x-runtime` o mesmo endurecimento do painel: `read_only: true`, `tmpfs: [/tmp, /root/.cache]`, `cap_drop: [ALL]` e `security_opt: [no-new-privileges:true]`. Nenhuma `cap_add` foi necessária: o processo é root, mas os bind mounts e o volume `state` pertencem ao root, então ler, escrever e apagar neles não depende de `CAP_DAC_OVERRIDE`, `CHOWN` ou `FOWNER`.
+
+| Item | Resultado |
+| --- | --- |
+| Imagem e subida | `docker compose build worker`, `stop` e `start`: worker e painel `healthy`. |
+| `docker inspect` do worker | `ReadonlyRootfs true`, `CapDrop [ALL]`, `SecurityOpt [no-new-privileges:true]`, `NetworkMode none`, `Tmpfs /tmp e /root/.cache`, saúde `healthy`. |
+| Suíte (`docker compose --profile test run --rm --no-deps -T test`) | **183 testes aprovados** (`Ran 183 tests`, `OK`) com o serviço `test` já endurecido. |
+| Ensaio real (`python tests/smoke.py --input` com fala sintética de cerca de 10 s em WAV) | "Ensaio aprovado: 7 casos" em 29 s: deduplicação, gravação real (`job_succeeded`, `rtf 0.244`, `attempts 1`), fixtures de silêncio em wav, mp3, m4a, mp4 e 2 h, e mídia inválida falhando com `invalid_media`. |
+| Retenção (apagar a entrada) | Após o ensaio, `entrada/<job_id>/` do job concluído não existia mais; permaneceu só a do job `failed` (comportamento previsto). Apagar sem `CAP_DAC_OVERRIDE` funcionou. |
+| Consultas via `exec` e `purge` | `list` devolveu os jobs; `purge --older-than 1` (dry-run, sem `--yes`) devolveu `{"dry_run": true, "would_purge": [...]}`. Nada foi apagado. |
+| CI | `.github/workflows/ci.yml` com dois jobs (suíte no Docker; wrapper em Python 3.8: `py_compile` e `whisper-box.py --help`, que sem Docker devolve JSON `invalid_arguments` com código 3). YAML validado com PyYAML em contêiner descartável. O CI ainda não rodou no GitHub. |
+
+Não verificado: `prepare` (não executado por regra; a configuração renderiza com `read_only` e `/models` gravável, e o `huggingface_hub` com `local_dir` grava o cache em `/models/small/.cache`, com `/root/.cache` em tmpfs como reserva) e o comportamento em Linux, onde a posse dos bind mounts pode diferir.
+
 ## Limites desta validação
 
 - Sem GPU, diarização ou adaptador para um sistema de agente específico. A interface web foi adicionada em 20/11/2026 (seção acima) e a captura real foi aprovada pelo usuário na mesma data.

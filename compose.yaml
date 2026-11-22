@@ -8,6 +8,15 @@ x-runtime: &runtime
   cpus: 0.5
   mem_limit: 256m
   pids_limit: 128
+  # A07: mesmo endurecimento do painel. O processo roda como root, mas sem nenhuma capability: os
+  # bind mounts e o volume sao do root (dono e permissoes 0755/0644), entao ler, escrever e apagar
+  # em /state, /input e /output nao dependem de CAP_DAC_OVERRIDE, CHOWN ou FOWNER.
+  # Escrita so em volumes (/state, /input, /output; /models no prepare) e nos tmpfs abaixo
+  # (/tmp e o cache do HOME, usado por bibliotecas de terceiros).
+  read_only: true
+  tmpfs: [/tmp, /root/.cache]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
   environment: &environment
     HF_HUB_OFFLINE: "1"
     # A06: as threads entram na deduplicacao; todo servico que enfileira precisa do mesmo valor do worker.
