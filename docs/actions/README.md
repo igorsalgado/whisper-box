@@ -121,4 +121,4 @@ Perguntas da A02 já resolvidas: 2 (idioma automático no painel), 4, 5, 6 (capt
 - Produto somente desktop: não propor PWA, instalação do painel, service worker nem layout para celular. Windows é a plataforma validada; macOS e Linux desktop são suporte não validado e só passam a “validados” com ensaio registrado em [VALIDACAO.md](../VALIDACAO.md).
 - Atualizar README e `AGENTS.md` no mesmo trabalho quando mudar comando ou comportamento; registrar medições e ensaios em [VALIDACAO.md](../VALIDACAO.md) sem conteúdo de reunião.
 - Nunca versionar gravações, transcrições, análises, modelos, logs, estado nem o perfil do navegador. Commits em português, Conventional Commits, uma mudança coerente por commit.
-- Nas mensagens de commit e no PR, seguir a atribuição configurada pela sessão.
+- Commits e PRs sem linhas de coautoria ou de sessão (`Co-Authored-By`, `Claude-Session`, “Generated with”): o autor é o Igor.

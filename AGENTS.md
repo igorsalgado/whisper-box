@@ -60,3 +60,4 @@ Captura e transcrição permanecem locais. Analisar o texto de uma transcrição
 - Inspecionar os arquivos selecionados antes de cada commit; usar pathspecs explícitos.
 - Não apagar o original nem remover volumes de estado para corrigir uma falha.
 - Commits em português, com Conventional Commits e uma mudança coerente por commit.
+- Sem linhas de coautoria ou de sessão nas mensagens de commit e nos PRs (`Co-Authored-By`, `Claude-Session`, “Generated with”).
