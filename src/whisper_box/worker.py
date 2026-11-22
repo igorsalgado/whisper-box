@@ -58,15 +58,22 @@ def heartbeat(settings: Settings, stop: threading.Event, current: dict = None, l
     """
     current = {} if current is None else current
     limit = stall_seconds() if limit is None else limit
+    failing = False
     while not stop.is_set():
-        job_id, progress_at = current.get("job_id"), current.get("progress_at")
-        temporary = settings.state / "heartbeat.tmp"
-        temporary.write_text(json.dumps({"timestamp": time.time(), "pid": os.getpid(),
-                                         "job_id": job_id, "progress_at": progress_at}))
-        os.replace(temporary, settings.state / "heartbeat.json")
-        if job_id and progress_at and time.time() - progress_at > limit and current.get("stalled") != job_id:
-            current["stalled"] = job_id
-            log("job_stalled", job_id=job_id, seconds_without_progress=round(time.time() - progress_at))
+        try:
+            job_id, progress_at = current.get("job_id"), current.get("progress_at")
+            temporary = settings.state / "heartbeat.tmp"
+            temporary.write_text(json.dumps({"timestamp": time.time(), "pid": os.getpid(),
+                                             "job_id": job_id, "progress_at": progress_at}))
+            os.replace(temporary, settings.state / "heartbeat.json")
+            failing = False
+            if job_id and progress_at and time.time() - progress_at > limit and current.get("stalled") != job_id:
+                current["stalled"] = job_id
+                log("job_stalled", job_id=job_id, seconds_without_progress=round(time.time() - progress_at))
+        except OSError as exc:
+            if not failing:  # uma vez por sequência de falhas, para não inundar o log
+                log("heartbeat_failed", exception_type=type(exc).__name__)
+            failing = True
         stop.wait(3)
 
 

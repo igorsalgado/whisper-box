@@ -25,19 +25,21 @@ def require_worker(settings: Settings):
         raise BoxError("worker_unavailable", "Worker indisponível. Execute start e consulte os logs.") from exc
 
 
-def worker_health(settings: Settings, limit: float = None, now: float = None):
-    """Saúde para o healthcheck do Compose: heartbeat vivo e nenhum job `running` parado.
+def worker_health(settings: Settings, limit: float = None, now: float = None) -> dict:
+    """Saúde para o healthcheck do Compose: só o heartbeat decide (levanta `worker_unavailable`).
 
-    `require_worker` (usado por submit e painel) continua só conferindo o heartbeat: um job parado
-    não deve impedir novos envios.
+    Um job lento, sem segmento além do limite, é apenas reportado em `stalled` (o worker registra
+    `job_stalled` no log): derrubar o healthcheck faria `up --wait` falhar com o job ainda rodando.
     """
     require_worker(settings)
     limit = stall_seconds() if limit is None else limit
     now = time.time() if now is None else now
+    stalled = []
     for job in Store(settings.state).running():
         last = job.get("progress_at") or job.get("started_at") or now
         if now - last > limit:
-            raise BoxError("job_stalled", "Um trabalho está sem progresso além do limite.")
+            stalled.append(job["id"])
+    return {"healthy": True, "stalled": stalled}
 
 
 def submit(settings: Settings, source: Path, language: str) -> dict:

@@ -16,7 +16,6 @@ import threading
 import time
 import uuid
 from datetime import datetime
-from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
@@ -35,7 +34,6 @@ SIZE_CACHE_SECONDS = 60
 CHUNK_LIMIT = 16 * 1024 * 1024
 RECORDING_LIMIT = 2 * 1024 ** 3
 JSON_LIMIT = 4096
-DRAIN_LIMIT = 1024 * 1024
 ID_PATTERN = r"[0-9a-f]{32}"
 LANGUAGES = {"pt", "en", "es", "auto"}
 EXTENSIONS = {
@@ -267,22 +265,50 @@ class PainelServer(ThreadingHTTPServer):
         self.gravacoes = Gravacoes(settings, submit)
         self._sizes = None  # (instante, entrada_bytes, saida_bytes)
         self._sizes_lock = threading.Lock()
+        self._refreshing = False
         super().__init__(address, Handler)
 
 
+    def _refresh_sizes(self):
+        try:
+            sizes = (time.monotonic(), tree_bytes(self.settings.inputs), tree_bytes(self.settings.outputs))
+        except OSError:
+            sizes = None
+        with self._sizes_lock:
+            if sizes is not None:
+                self._sizes = sizes
+            self._refreshing = False
+
+    def _schedule_refresh(self):
+        """Recalcula os tamanhos em thread de fundo (no máximo uma); nunca bloqueia quem chama."""
+        with self._sizes_lock:
+            stale = self._sizes is None or time.monotonic() - self._sizes[0] > SIZE_CACHE_SECONDS
+            if not stale or self._refreshing:
+                return
+            self._refreshing = True
+        try:
+            threading.Thread(target=self._refresh_sizes, daemon=True).start()
+        except RuntimeError:
+            with self._sizes_lock:
+                self._refreshing = False
+
     def disk(self):
-        """Estado do disco para /api/saude; None se não for mensurável (nunca falha a saúde)."""
+        """Estado do disco para /api/saude; None se não for mensurável (nunca falha a saúde).
+
+        Os tamanhos de entrada/saída vêm do cache; na primeira chamada são omitidos e calculados
+        em segundo plano, para o healthcheck (timeout de 3 s) nunca esperar o percurso das pastas.
+        """
         try:
             usage = shutil.disk_usage(self.settings.inputs)
+            self._schedule_refresh()
             with self._sizes_lock:
-                if self._sizes is None or time.monotonic() - self._sizes[0] > SIZE_CACHE_SECONDS:
-                    self._sizes = (time.monotonic(), tree_bytes(self.settings.inputs),
-                                   tree_bytes(self.settings.outputs))
-                _, entrada, saida = self._sizes
-            return {"livre_bytes": usage.free, "total_bytes": usage.total,
-                    "entrada_bytes": entrada, "saida_bytes": saida,
-                    "aviso_livre_bytes": int(env_number("WHISPER_BOX_DISK_WARN_GIB",
-                                                        DISK_WARN_GIB_DEFAULT) * 1024 ** 3)}
+                sizes = self._sizes
+            result = {"livre_bytes": usage.free, "total_bytes": usage.total,
+                      "aviso_livre_bytes": int(env_number("WHISPER_BOX_DISK_WARN_GIB",
+                                                          DISK_WARN_GIB_DEFAULT) * 1024 ** 3)}
+            if sizes is not None:
+                result.update(entrada_bytes=sizes[1], saida_bytes=sizes[2])
+            return result
         except (OSError, ValueError):
             return None
 
@@ -329,18 +355,6 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if body and self.command != "HEAD":
             self.wfile.write(body)
-
-    def _discard_body(self):
-        """Consome corpos pequenos não lidos para a resposta de erro não ser perdida por um reset."""
-        if not self._body_pending:
-            return
-        raw = self.headers.get("Content-Length", "")
-        if "Transfer-Encoding" not in self.headers and raw.isdigit() and int(raw) <= DRAIN_LIMIT:
-            try:
-                Gravacoes._drain(self.rfile, int(raw))
-                self._body_pending = False
-            except OSError:
-                pass
 
     def _json(self, status: int, payload=None):
         if payload is None:

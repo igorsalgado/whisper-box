@@ -647,8 +647,24 @@ def start_helper(token: str, panel_port: int, root: Path = None, opener=open_fol
     raise last_error
 
 
+def env_port(env: dict, name: str, default: int) -> int:
+    """Porta de uma variável de ambiente (1 a 65535); valor inválido levanta ValueError com mensagem útil."""
+    raw = (env.get(name) or "").strip()
+    if not raw:
+        return default
+    if not re.fullmatch(r"[0-9]{1,5}", raw) or not 1 <= int(raw) <= 65535:
+        raise ValueError("%s deve ser um numero de porta entre 1 e 65535 (valor recebido: %r)." % (name, raw[:20]))
+    return int(raw)
+
+
 def panel(env: dict, out, stop: threading.Event = None) -> int:
     """Abre o painel em janela própria (Edge/Chrome em modo app) com o ajudante de host ativo."""
+    try:
+        env_port(env, "WHISPER_BOX_PAINEL_PORT", 8765)
+        helper_base = env_port(env, "WHISPER_BOX_AJUDANTE_PORT", HELPER_PORT)
+    except ValueError as error:
+        print(error_json("invalid_arguments", str(error)), file=out)
+        return 3
     compose = compose_base()
     if run_to_stderr(compose + start_arguments(), env) != 0:
         print(error_json("docker_error", "O worker nao iniciou. Execute doctor."), file=out)
@@ -664,7 +680,7 @@ def panel(env: dict, out, stop: threading.Event = None) -> int:
         return 1
     panel_port = int(url.rsplit(":", 1)[1].strip("/"))
     token = secrets.token_urlsafe(24)
-    server, helper_port = start_helper(token, panel_port)
+    server, helper_port = start_helper(token, panel_port, base_port=helper_base)
     stop = stop or threading.Event()
     previous = {}
     if threading.current_thread() is threading.main_thread():

@@ -128,6 +128,10 @@ class PainelTest(unittest.TestCase):
         (self.settings.inputs / 'x').mkdir()
         (self.settings.inputs / 'x' / 'a.bin').write_bytes(b'12345')
         disk = self.call('GET', '/api/saude')[1]['disco']
+        deadline = time.monotonic() + 5
+        while 'entrada_bytes' not in disk and time.monotonic() < deadline:
+            time.sleep(0.05)
+            disk = self.call('GET', '/api/saude')[1]['disco']
         self.assertGreater(disk['livre_bytes'], 0)
         self.assertGreaterEqual(disk['total_bytes'], disk['livre_bytes'])
         self.assertEqual(disk['entrada_bytes'], 5)
@@ -136,6 +140,32 @@ class PainelTest(unittest.TestCase):
         with patch.dict('os.environ', {'WHISPER_BOX_DISK_WARN_GIB': '100000'}):
             self.assertEqual(self.call('GET', '/api/saude')[1]['disco']['aviso_livre_bytes'],
                              100000 * 1024 ** 3)
+
+    def test_health_never_blocks_on_directory_walk(self):
+        release = threading.Event()
+        started = threading.Event()
+
+        def slow(_path):
+            started.set()
+            release.wait(10)
+            return 7
+
+        with patch('whisper_box.painel.tree_bytes', slow):
+            began = time.monotonic()
+            status, body = self.call('GET', '/api/saude')
+            self.assertEqual(status, 200)
+            self.assertLess(time.monotonic() - began, 2)
+            self.assertNotIn('entrada_bytes', body['disco'])
+            self.assertTrue(started.wait(5))
+            status, body = self.call('GET', '/api/saude')  # ainda calculando: nao bloqueia nem duplica
+            self.assertEqual(status, 200)
+            self.assertNotIn('saida_bytes', body['disco'])
+            release.set()
+            deadline = time.monotonic() + 5
+            while 'entrada_bytes' not in body['disco'] and time.monotonic() < deadline:
+                time.sleep(0.05)
+                body = self.call('GET', '/api/saude')[1]
+            self.assertEqual((body['disco']['entrada_bytes'], body['disco']['saida_bytes']), (7, 7))
 
     def test_health_omits_disk_when_unreadable(self):
         with patch('whisper_box.painel.shutil.disk_usage', side_effect=OSError):

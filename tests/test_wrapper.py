@@ -230,6 +230,17 @@ class PanelCommandTest(CallMixin, unittest.TestCase):
         self.assertIn('http://127.0.0.1:8765/', error['message'])
         self.assertEqual((calls[0][0][-1], calls[1][0][-1]), ('worker', 'painel'))
 
+    def test_invalid_ports_return_invalid_arguments_before_docker(self):
+        for name in ('WHISPER_BOX_PAINEL_PORT', 'WHISPER_BOX_AJUDANTE_PORT'):
+            for bad in ('abc', '0', '70000', '-1', '80 80'):
+                with patch.dict(wrapper.os.environ, {name: bad}), patch.object(wrapper, 'find_browser') as find:
+                    code, lines, calls = self.call(['painel'], [])
+                self.assertEqual((code, len(lines), len(calls)), (3, 1, 0), (name, bad))
+                error = json.loads(lines[0])['error']
+                self.assertEqual(error['code'], 'invalid_arguments')
+                self.assertIn(name, error['message'])
+                find.assert_not_called()
+
     def test_worker_failure_stops_before_browser(self):
         with patch.object(wrapper, 'find_browser') as find:
             code, lines, calls = self.call(['painel'], [completed(1)])
@@ -257,7 +268,7 @@ class PanelCommandTest(CallMixin, unittest.TestCase):
 
         with patch.object(wrapper, 'find_browser', return_value='/b/edge'), \
                 patch.object(wrapper, 'BROWSER_SETTLE_SECONDS', 0.0), \
-                patch.object(wrapper, 'start_helper', wraps=lambda token, panel_port: real_start_helper(
+                patch.object(wrapper, 'start_helper', wraps=lambda token, panel_port, base_port=None: real_start_helper(
                     token, panel_port, base_port=0)) as helper, \
                 patch.object(wrapper.subprocess, 'Popen', side_effect=fake_popen), \
                 patch.dict(wrapper.os.environ, {'WHISPER_BOX_PAINEL_PORT': ''}):

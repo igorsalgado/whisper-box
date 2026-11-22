@@ -124,21 +124,20 @@ class HealthTest(unittest.TestCase):
     def test_idle_worker_is_healthy(self):
         worker_health(self.settings, limit=1)
 
-    def test_progressing_job_is_healthy_and_stalled_job_fails(self):
+    def test_stalled_job_is_reported_but_stays_healthy(self):
         job = self.running_job()
-        worker_health(self.settings, limit=60)
-        with self.assertRaises(BoxError) as error:
-            worker_health(self.settings, limit=60, now=job['progress_at'] + 61)
-        self.assertEqual(error.exception.code, 'job_stalled')
+        self.assertEqual(worker_health(self.settings, limit=60)['stalled'], [])
+        report = worker_health(self.settings, limit=60, now=job['progress_at'] + 61)
+        self.assertEqual((report['healthy'], report['stalled']), (True, [job['id']]))
         stamp = self.store.progress(job['id'], 10.0)
-        worker_health(self.settings, limit=60, now=stamp + 59)
+        self.assertEqual(worker_health(self.settings, limit=60, now=stamp + 59)['stalled'], [])
 
     def test_legacy_running_job_without_progress_at_uses_started_at(self):
         job = self.running_job()
         with sqlite3.connect(self.store.path) as db:
             db.execute('UPDATE jobs SET progress_at=NULL WHERE id=?', (job['id'],))
-        with self.assertRaises(BoxError):
-            worker_health(self.settings, limit=10, now=job['started_at'] + 11)
+        self.assertEqual(worker_health(self.settings, limit=10, now=job['started_at'] + 11)['stalled'],
+                         [job['id']])
 
     def test_dead_heartbeat_still_fails(self):
         (self.settings.state / 'heartbeat.json').write_text(json.dumps({'timestamp': time.time() - 60}))
@@ -159,8 +158,8 @@ class HealthTest(unittest.TestCase):
         job = self.running_job()
         source = root / 'a.wav'
         source.write_bytes(b'audio')
-        with self.assertRaises(BoxError):
-            worker_health(self.settings, limit=1, now=job['progress_at'] + 5)
+        self.assertEqual(worker_health(self.settings, limit=1, now=job['progress_at'] + 5)['stalled'],
+                         [job['id']])
         self.assertEqual(submit(self.settings, source, 'pt')['status'], 'queued')
 
     def test_health_command_exit_codes(self):
@@ -171,11 +170,15 @@ class HealthTest(unittest.TestCase):
                                   capture_output=True, text=True, env=env)
 
         self.assertEqual(run().returncode, 0)
-        self.running_job()
+        job = self.running_job()
         time.sleep(1.5)
         process = run()
+        self.assertEqual(process.returncode, 0)  # job lento nao derruba o healthcheck
+        self.assertEqual(json.loads(process.stdout)['stalled'], [job['id']])
+        (self.settings.state / 'heartbeat.json').write_text(json.dumps({'timestamp': time.time() - 60}))
+        process = run()
         self.assertEqual(process.returncode, 1)
-        self.assertEqual(json.loads(process.stdout)['error']['code'], 'job_stalled')
+        self.assertEqual(json.loads(process.stdout)['error']['code'], 'worker_unavailable')
 
 
 class HeartbeatTest(unittest.TestCase):
@@ -197,6 +200,35 @@ class HeartbeatTest(unittest.TestCase):
             events = [json.loads(line) for line in captured.getvalue().splitlines()]
             self.assertEqual([e['event'] for e in events], ['job_stalled'])
             self.assertEqual(set(events[0]), {'event', 'timestamp', 'job_id', 'seconds_without_progress'})
+
+    def test_heartbeat_survives_oserror_and_logs_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = settings_in(Path(directory))
+            stop = threading.Event()
+            captured = io.StringIO()
+            real_replace = os.replace
+            calls = []
+
+            def flaky(src, dst):
+                calls.append(1)
+                if len(calls) <= 2:
+                    raise OSError('disco cheio')
+                return real_replace(src, dst)
+
+            real_wait = stop.wait
+            with redirect_stderr(captured), patch.object(worker.os, 'replace', flaky), \
+                    patch.object(stop, 'wait', side_effect=lambda _t: real_wait(0.05)):
+                thread = threading.Thread(target=worker.heartbeat, args=(settings, stop, {}, 10))
+                thread.start()
+                time.sleep(0.6)
+                stop.set()
+                thread.join(5)
+            self.assertFalse(thread.is_alive())
+            self.assertGreater(len(calls), 2)
+            self.assertTrue((settings.state / 'heartbeat.json').is_file())
+            events = [json.loads(line) for line in captured.getvalue().splitlines()]
+            self.assertEqual([e['event'] for e in events], ['heartbeat_failed'])
+            self.assertEqual(set(events[0]), {'event', 'timestamp', 'exception_type'})
 
     def test_idle_heartbeat_has_no_job(self):
         with tempfile.TemporaryDirectory() as directory:

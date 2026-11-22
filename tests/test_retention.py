@@ -6,6 +6,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from test_pipeline import write_silence
 from whisper_box.config import BoxError, Settings, effective_config
@@ -280,11 +281,38 @@ class RetentionTest(unittest.TestCase):
         with self.assertRaises(BoxError) as ctx:
             purge(self.settings, job_id='c' * 32)
         self.assertEqual(ctx.exception.code, 'job_not_found')
-        for kwargs in ({}, {'job_id': queued, 'older_than': 1}, {'older_than': -1},
+        for kwargs in ({}, {'job_id': queued, 'older_than': 1}, {'older_than': -1}, {'older_than': 0},
                        {'older_than': 1, 'status': 'queued'}):
             with self.assertRaises(BoxError) as ctx:
                 purge(self.settings, **kwargs)
             self.assertEqual((ctx.exception.code, ctx.exception.exit_code), ('invalid_arguments', 3))
+
+    def test_purge_partial_failure_keeps_record_and_can_be_retried(self):
+        job_id = self.succeed()
+        with patch('whisper_box.retention.shutil.rmtree',
+                   side_effect=lambda p, onerror=None: onerror(None, str(p), None)):
+            response, code = purge(self.settings, job_id=job_id, yes=True)
+        self.assertEqual(code, 1)
+        self.assertEqual(response['purged'], [])
+        self.assertEqual(response['errors'], [{'job_id': job_id, 'code': 'remove_failed'}])
+        self.assertEqual(self.store.get(job_id)['status'], 'succeeded')  # registro permanece
+        self.assertTrue((self.settings.outputs / job_id / 'manifest.json').is_file())
+        response, code = purge(self.settings, job_id=job_id, yes=True)  # repetição sem falha
+        self.assertEqual((code, len(response['purged'])), (0, 1))
+        self.assertNotIn('errors', response)
+        with self.assertRaises(BoxError) as ctx:
+            self.store.get(job_id)
+        self.assertEqual(ctx.exception.code, 'job_not_found')
+        self.assertFalse((self.settings.outputs / job_id).exists())
+
+    def test_purge_symlinked_entry_keeps_record(self):
+        job_id = self.succeed()
+        outside = self.root / 'fora'
+        outside.mkdir()
+        self.replace_entry_with_symlink(job_id, outside)
+        response, code = purge(self.settings, job_id=job_id, yes=True)
+        self.assertEqual((code, response['errors'][0]['code']), (1, 'remove_failed'))
+        self.assertEqual(self.store.get(job_id)['status'], 'succeeded')
 
     def test_purge_does_not_follow_symlinks_outside(self):
         job_id = self.succeed()

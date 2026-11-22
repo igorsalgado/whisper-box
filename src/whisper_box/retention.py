@@ -168,8 +168,8 @@ def purge(settings: Settings, job_id: str = None, older_than: int = None, status
     if job_id is not None and (status is not None or not JOB_ID.fullmatch(job_id)):
         raise BoxError("invalid_arguments",
                        "Informe --job com 32 hexadecimais; --status só vale com --older-than.", 3)
-    if older_than is not None and not 0 <= older_than <= 36500:
-        raise BoxError("invalid_arguments", "--older-than deve estar entre 0 e 36500.", 3)
+    if older_than is not None and not 1 <= older_than <= 36500:
+        raise BoxError("invalid_arguments", "--older-than deve estar entre 1 e 36500.", 3)
     if status not in (None, "failed", "succeeded"):
         raise BoxError("invalid_arguments", "--status deve ser failed ou succeeded.", 3)
     store = Store(settings.state)
@@ -200,23 +200,33 @@ def purge(settings: Settings, job_id: str = None, older_than: int = None, status
     purged, errors, total = [], [], 0
     for job, entry, output, partial, summary in items:
         try:
-            if inputs_only:
-                if store.get(job["id"])["status"] in ("queued", "running"):
-                    continue
-            elif not store.delete(job["id"]):
-                continue
+            if store.get(job["id"])["status"] in ("queued", "running"):
+                raise BoxError("job_active", "O trabalho está na fila ou em processamento; aguarde terminar.", 3)
         except BoxError:
             if job_id is not None:
                 raise
-            continue  # virou ativo entre a listagem e a remoção
+            continue  # virou ativo (ou sumiu) entre a listagem e a remoção
+        # Pastas primeiro: o registro só é apagado se tudo saiu, para um novo purge poder tentar de novo.
         failed = False
-        for directory in (entry, output, partial):
+        raw = ((settings.inputs, entry),) if inputs_only else (
+            (settings.inputs, entry), (settings.outputs, output), (settings.outputs / ".partial", partial))
+        for parent, directory in raw:
             if directory is None:
+                # child() recusa link simbólico ou algo que não é pasta real: nunca seguido, mas também
+                # não é "removido"; se existir, o registro fica.
+                failed = failed or os.path.lexists(parent / job["id"])
                 continue
             try:
                 remove_tree(directory)
             except OSError:
                 failed = True
+        if not failed and not inputs_only:
+            try:
+                store.delete(job["id"])
+            except BoxError:
+                if job_id is not None:
+                    raise
+                continue  # virou ativo no último instante; as pastas já se foram, o registro fica
         if failed:
             errors.append({"job_id": job["id"], "code": "remove_failed"})
         else:

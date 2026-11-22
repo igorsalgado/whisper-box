@@ -1,7 +1,6 @@
 import argparse
 import json
 import re
-import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -63,8 +62,7 @@ def main():
         return 0
     elif args.command == "health":
         from .jobs import worker_health
-        worker_health(settings)
-        return 0
+        response = worker_health(settings)
     elif args.command == "submit":
         from .jobs import submit
         response = submit(settings, args.input, args.language)
