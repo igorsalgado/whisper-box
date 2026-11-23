@@ -21,6 +21,7 @@ Motor com o Whisper `large-v3-turbo`: transcrição mais fiel em fala coloquial,
 ### Interno
 
 - Fixture de modelo dos testes centralizada em `tests/support.py`; comentários sem referências a planos de trabalho.
+- CI com `actions/checkout@v7` (Node.js 24), sem o aviso de descontinuação do Node.js 20.
 
 ## [1.0.0] — 2026-11-22
 

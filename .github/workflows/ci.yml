@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Construir a imagem
         run: docker compose build worker
       - name: Rodar a suíte
@@ -32,7 +32,7 @@ jobs:
     # Imagem oficial em vez de setup-python: os runners ubuntu-24.04 nao trazem mais o 3.8.
     container: python:3.8-slim
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: python --version
       - name: Compilar o wrapper (sintaxe 3.8)
         run: python -m py_compile whisper-box.py
