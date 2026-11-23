@@ -8,13 +8,16 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from whisper_box.config import BoxError, Settings, effective_config
+from whisper_box.config import MODEL_NAME, MODEL_REPO, BoxError, Settings, effective_config
 from whisper_box.jobs import ARTIFACTS, complete_output, list_jobs, output_state, status, submit, wait
-from whisper_box.model import REQUIRED, read_manifest, sha256_file
+from whisper_box.model import model_dir, prepare, read_manifest, sha256_file
 from whisper_box.store import Store
 from whisper_box.worker import worker_lock
+
+from support import install_fake_model
 
 
 class JobsTest(unittest.TestCase):
@@ -24,16 +27,7 @@ class JobsTest(unittest.TestCase):
         self.settings = Settings(root / 'state', root / 'input', root / 'output',
                                  root / 'models', r'C:\Projetos\whisper-box')
         self.settings.initialize()
-        self.settings.models.mkdir()
-        (self.settings.models / 'small').mkdir()
-        files = {}
-        for name in REQUIRED:
-            path = self.settings.models / 'small' / name
-            path.write_bytes(b'fixture')
-            files[name] = {'size': path.stat().st_size, 'sha256': sha256_file(path)}
-        (self.settings.models / 'manifest.json').write_text(json.dumps({
-            'repo': 'Systran/faster-whisper-small', 'revision': 'fixture-revision', 'files': files
-        }))
+        install_fake_model(self.settings.models)
         (self.settings.state / 'heartbeat.json').write_text(json.dumps({'timestamp': time.time()}))
         self.source = root / 'reunião com espaços.wav'
         self.source.write_bytes(b'audio fixture')
@@ -149,9 +143,40 @@ class JobsTest(unittest.TestCase):
 
     def test_model_missing_or_corrupt_is_rejected(self):
         read_manifest(self.settings.models, verify=True)
-        (self.settings.models / 'small' / 'model.bin').write_bytes(b'corrupt')
+        (model_dir(self.settings.models) / 'model.bin').write_bytes(b'corrupt')
         with self.assertRaises(BoxError):
             read_manifest(self.settings.models, verify=True)
+
+    def fake_hub(self, downloads):
+        def snapshot_download(repo_id, revision, local_dir, allow_patterns):
+            downloads.append(repo_id)
+            for name in allow_patterns:
+                (Path(local_dir) / name).write_bytes(b'novo')
+        api = SimpleNamespace(model_info=lambda repo: SimpleNamespace(sha='nova-revisao'))
+        return SimpleNamespace(HfApi=lambda: api, snapshot_download=snapshot_download)
+
+    def test_prepare_reuses_current_model_without_network(self):
+        downloads = []
+        with patch.dict(sys.modules, {'huggingface_hub': self.fake_hub(downloads)}):
+            result = prepare(self.settings.models)
+        self.assertEqual((result['reused'], result['revision'], downloads), (True, 'fixture-revision', []))
+
+    def test_prepare_replaces_previous_model(self):
+        manifest = self.settings.models / 'manifest.json'
+        manifest.write_text(json.dumps({'repo': 'Systran/faster-whisper-small', 'revision': 'antiga', 'files': {}}))
+        downloads = []
+        with patch.dict(sys.modules, {'huggingface_hub': self.fake_hub(downloads)}):
+            result = prepare(self.settings.models)
+        self.assertEqual((result['reused'], result['model'], downloads), (False, MODEL_NAME, [MODEL_REPO]))
+        self.assertEqual(read_manifest(self.settings.models, verify=True)['revision'], 'nova-revisao')
+
+    def test_prepare_refuses_unreadable_manifest(self):
+        (self.settings.models / 'manifest.json').write_text('nao e json')
+        downloads = []
+        with patch.dict(sys.modules, {'huggingface_hub': self.fake_hub(downloads)}), \
+                self.assertRaises(BoxError) as error:
+            prepare(self.settings.models)
+        self.assertEqual((error.exception.code, downloads), ('model_not_ready', []))
 
     def test_missing_worker_and_bad_arguments_fail_clearly(self):
         (self.settings.state / 'heartbeat.json').unlink()

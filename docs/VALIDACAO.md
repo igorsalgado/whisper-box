@@ -262,6 +262,24 @@ Worker, `cli`, `prepare` e `test` passaram a herdar de `x-runtime` o mesmo endur
 
 Não verificado: `prepare` (não executado por regra; a configuração renderiza com `read_only` e `/models` gravável, e o `huggingface_hub` com `local_dir` grava o cache em `/models/small/.cache`, com `/root/.cache` em tmpfs como reserva) e o comportamento em Linux, onde a posse dos bind mounts pode diferir.
 
+## Revisão de 23/11/2026 — modelo `large-v3-turbo` (pipeline 0.2.0)
+
+Troca do `small` pelo `large-v3-turbo` (`mobiuslabsgmbh/faster-whisper-large-v3-turbo`, revisão `0a363e91…`), mesma decodificação (CPU, `int8`, `beam_size` 5, VAD, blocos de 300 s), mesmos limites (2 CPUs, 4 GiB). Ambiente: Windows 11, i5-12450H, Docker Desktop. O `prepare` substituiu o manifesto do `small` e baixou 1.617.884.929 bytes de `model.bin`; `modelos/small/` ficou no disco, sem uso.
+
+Mesma gravação real de reunião (12 min 5 s, 659,7 s de fala, `language: pt`), já transcrita com o `small`:
+
+| Modelo | processing_seconds | RTF | Segmentos | Memória |
+| --- | --- | --- | --- | --- |
+| `small` (pipeline 0.1.0) | 294,2 | 0,41 | 144 | — |
+| `large-v3-turbo` (pipeline 0.2.0) | 704,2 | **0,97** | 284 | 2,27 GiB de 4 GiB em uso após o job (`docker stats`) |
+
+- **Carga do modelo:** 41 s entre `job_started` e `model_loaded` (uma vez por worker).
+- **Qualidade:** sem referência humana, então sem WER. Na leitura comparada, o turbo corrige trocas de palavra que mudam o sentido (por exemplo, “falsificando a natureda médica” virou “falsificando a assinatura da médica”) e pontua melhor, mas quebra a fala em segmentos mais curtos (o dobro deles).
+- **Custo:** cerca de 2,4× o tempo do `small`; com 2 CPUs, uma reunião leva aproximadamente a própria duração para transcrever. Pela matriz da A06, `WHISPER_BOX_CPUS=4` deve reduzir em torno de 1,4×, mas isso não foi medido com o turbo.
+- `peak_memory_bytes` veio `null`: este kernel do Docker Desktop não expõe `/sys/fs/cgroup/memory.peak`.
+- Suíte: **189 testes aprovados** (4 novos: reaproveitamento, substituição do modelo anterior e manifesto ilegível no `prepare`; `doctor` com outro modelo instalado).
+- Ensaio real (`tests/smoke.py` com fala sintética pt-BR de 11 s): fala transcrita sem erros, silêncio em wav, mp3, m4a, mp4 e 2 h concluídos, e mídia inválida falhando com `invalid_media`. O processo do ensaio foi encerrado pelo host por falta de memória antes de imprimir o resumo, então o veredito final não foi emitido; a fala de 11 s levou 65,9 s (RTF 5,9) com o host sob pressão de memória, valor que não representa o desempenho normal.
+
 ## Limites desta validação
 
 - Sem GPU, diarização ou adaptador para um sistema de agente específico. A interface web foi adicionada em 20/11/2026 (seção acima) e a captura real foi aprovada pelo usuário na mesma data.

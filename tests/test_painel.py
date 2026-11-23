@@ -11,9 +11,11 @@ from unittest.mock import patch
 from whisper_box import painel
 from whisper_box.config import BoxError, Settings
 from whisper_box.jobs import ARTIFACTS
-from whisper_box.model import REQUIRED, sha256_file
+from whisper_box.model import sha256_file
 from whisper_box.painel import PainelServer
 from whisper_box.store import Store
+
+from support import install_fake_model
 
 PORT = 8765
 HOST = f'127.0.0.1:{PORT}'
@@ -26,14 +28,7 @@ class PainelTest(unittest.TestCase):
         root = Path(self.temp.name)
         self.settings = Settings(root / 'state', root / 'input', root / 'output', root / 'models')
         self.settings.initialize()
-        (self.settings.models / 'small').mkdir(parents=True)
-        files = {}
-        for name in REQUIRED:
-            path = self.settings.models / 'small' / name
-            path.write_bytes(b'fixture')
-            files[name] = {'size': path.stat().st_size, 'sha256': sha256_file(path)}
-        (self.settings.models / 'manifest.json').write_text(json.dumps({
-            'repo': 'Systran/faster-whisper-small', 'revision': 'fixture-revision', 'files': files}))
+        install_fake_model(self.settings.models)
         self.heartbeat(True)
         self.static = root / 'static'
         self.static.mkdir()

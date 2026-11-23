@@ -15,13 +15,14 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from whisper_box import worker
+from whisper_box import __version__, worker
 from whisper_box.config import (BoxError, Settings, cpu_threads, effective_config, runtime_config,
                                 stall_seconds)
 from whisper_box.jobs import submit, worker_health
-from whisper_box.model import REPO, REQUIRED, sha256_file
 from whisper_box.pipeline import transcribe
 from whisper_box.store import Store
+
+from support import install_fake_model
 
 
 def settings_in(root: Path) -> Settings:
@@ -56,12 +57,12 @@ class ConfigTest(unittest.TestCase):
         with patch.dict('os.environ', {}, clear=True):
             self.assertEqual(runtime_config(), {'cpu_threads': 2, 'cpus': None})
 
-    def test_threads_stay_in_the_fingerprint_config_and_default_keeps_old_dedup(self):
+    def test_threads_stay_in_the_fingerprint_config(self):
         # A06 medida: 2, 3 e 4 threads produzem textos diferentes; por isso entram na deduplicacao.
         with patch.dict('os.environ', {}, clear=True):
             default = effective_config('rev')
         self.assertEqual(default['cpu_threads'], 2)
-        self.assertEqual(default['pipeline_version'], '0.1.0')  # sem bump: padrao identico ao anterior
+        self.assertEqual(default['pipeline_version'], __version__)
         with patch.dict('os.environ', {'WHISPER_BOX_CPU_THREADS': '4'}):
             four = effective_config('rev')
         self.assertEqual(four['cpu_threads'], 4)
@@ -147,14 +148,7 @@ class HealthTest(unittest.TestCase):
 
     def test_stalled_job_does_not_block_submit(self):
         root = Path(self.temp.name)
-        (self.settings.models / 'small').mkdir(parents=True, exist_ok=True)
-        files = {}
-        for name in REQUIRED:
-            path = self.settings.models / 'small' / name
-            path.write_bytes(b'fixture')
-            files[name] = {'size': 7, 'sha256': sha256_file(path)}
-        (self.settings.models / 'manifest.json').write_text(json.dumps({
-            'repo': REPO, 'revision': 'rev', 'files': files}))
+        install_fake_model(self.settings.models, 'rev')
         job = self.running_job()
         source = root / 'a.wav'
         source.write_bytes(b'audio')

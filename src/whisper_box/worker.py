@@ -7,9 +7,10 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from .config import BoxError, SWEEP_INTERVAL, Settings, cpu_threads, log, runtime_config, stall_seconds
+from .config import (MODEL_NAME, SWEEP_INTERVAL, BoxError, Settings, cpu_threads, log, runtime_config,
+                     stall_seconds)
 from .jobs import complete_output
-from .model import read_manifest
+from .model import model_dir, read_manifest
 from .retention import (apply_input_retention, clean_partial, parse_policy, retention_start,
                         sweep_inputs)
 from .store import Store
@@ -124,7 +125,7 @@ def run(settings: Settings):
             log("cpu_threads_invalid", fallback=threads)
         loaded_threads = None
         try:
-            log("worker_ready", model="small", revision=manifest["revision"], **runtime_config(threads))
+            log("worker_ready", model=MODEL_NAME, revision=manifest["revision"], **runtime_config(threads))
             while not stop.is_set():
                 job = store.claim()
                 if job is None:
@@ -151,7 +152,7 @@ def run(settings: Settings):
                         from faster_whisper import WhisperModel
                         model = None  # libera o modelo anterior antes de carregar o novo
                         model = WhisperModel(
-                            str(settings.models / "small"), device="cpu", compute_type="int8",
+                            str(model_dir(settings.models)), device="cpu", compute_type="int8",
                             cpu_threads=job_threads, num_workers=1, local_files_only=True,
                         )
                         loaded_threads = job_threads

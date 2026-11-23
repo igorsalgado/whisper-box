@@ -2,6 +2,14 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### Alterado
+
+- **Modelo `large-v3-turbo`** ([mobiuslabsgmbh/faster-whisper-large-v3-turbo](https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo), MIT) no lugar do `small`, ainda em CPU/`int8`, para melhorar a fidelidade em fala coloquial. Download de cerca de 1,6 GB; `prepare` substitui o manifesto do modelo anterior e o `doctor` indica `prepare` quando encontra outro modelo instalado. Medições em [docs/VALIDACAO.md](docs/VALIDACAO.md).
+- **`pipeline_version` 0.2.0:** a inferência mudou, então a deduplicação não reaproveita transcrições do `small` (reenviar uma mídia gera um trabalho novo). As saídas antigas continuam válidas.
+- Nome e repositório do modelo definidos uma única vez (`config.py`, espelhados no wrapper e conferidos por teste); fixture de modelo dos testes centralizada em `tests/support.py`.
+
 ## [1.0.0] — 2026-11-22
 
 Primeira versão estável: gravar no painel, transcrever localmente e analisar o texto com um agente.

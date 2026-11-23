@@ -20,7 +20,7 @@ Grave uma reunião, deixe o computador transcrever sozinho e abra a pasta com o 
 ## O que é
 
 1. **Gravar:** o painel (uma janela pequena do Edge ou do Chrome) grava o áudio do sistema e, se você quiser, o microfone.
-2. **Transcrever:** ao clicar em **Transcrever**, a gravação vai para uma fila local. O motor ([faster-whisper](https://github.com/SYSTRAN/faster-whisper), modelo `small`, CPU; o painel detecta o idioma automaticamente) gera o texto sem nenhum agente envolvido.
+2. **Transcrever:** ao clicar em **Transcrever**, a gravação vai para uma fila local. O motor ([faster-whisper](https://github.com/SYSTRAN/faster-whisper), modelo `large-v3-turbo`, CPU; o painel detecta o idioma automaticamente) gera o texto sem nenhum agente envolvido.
 3. **Abrir a pasta:** na aba **Transcrições**, **Abrir pasta** mostra `saida/<job_id>/` com o texto com horários, a legenda SRT, os segmentos e os metadados.
 
 O mesmo motor também transcreve arquivos de áudio ou vídeo que você já tem (mp4, mp3, m4a, wav…) pela linha de comando, e um agente de código (Claude Code, Codex etc.) pode operá-lo para você: veja [Para agentes](#para-agentes).
@@ -31,7 +31,7 @@ O mesmo motor também transcreve arquivos de áudio ou vídeo que você já tem 
 - [Python 3.8+](https://www.python.org/downloads/). Não precisa instalar pacotes: o wrapper usa só a biblioteca padrão.
 - [Docker](https://docs.docker.com/get-started/get-docker/) com engine Linux (no Windows e no macOS, o Docker Desktop). O FFmpeg já vem dentro da imagem.
 - Edge ou Chrome para a janela do painel. Sem eles, o painel abre em qualquer navegador pelo endereço `http://127.0.0.1:8765/`, mas o botão vira **Copiar caminho**.
-- Cerca de 500 MB de download (uma única vez), até 2 CPUs (padrão; ajustável com `WHISPER_BOX_CPUS`) e 4 GiB de RAM livres durante a transcrição, e espaço em disco para as gravações e as cópias.
+- Cerca de 1,6 GB de download (uma única vez), até 2 CPUs (padrão; ajustável com `WHISPER_BOX_CPUS`) e 4 GiB de RAM livres durante a transcrição, e espaço em disco para as gravações e as cópias.
 
 ## Instalação com IA (recomendado)
 
@@ -42,7 +42,7 @@ Instale o Whisper Box neste computador para mim.
 
 1. Clone https://github.com/igorsalgado/whisper-box (ou use o clone que já existir nesta pasta) e trabalhe na raiz dele.
 2. Leia o README.md inteiro, principalmente a seção "Para agentes", e siga as regras e a seção "Instalação a pedido do usuário".
-3. Antes de instalar qualquer programa (Python, Docker) ou de rodar o prepare (download de cerca de 500 MB), me explique o que vai fazer e peça minha permissão.
+3. Antes de instalar qualquer programa (Python, Docker) ou de rodar o prepare (download de cerca de 1,6 GB), me explique o que vai fazer e peça minha permissão.
 4. Rode python whisper-box.py doctor até "ready": true, resolvendo o next_step que ele indicar.
 5. No fim, abra o painel com python whisper-box.py painel em segundo plano e me explique como gravar a primeira reunião.
 
@@ -73,7 +73,7 @@ python whisper-box.py painel     # 3. abre o painel
 
 1. **Gravar:** clique em **Gravar**. No seletor do navegador, escolha **Tela inteira** e marque **Compartilhar áudio do sistema**. O interruptor ao lado do medidor **Microfone** liga ou desliga a sua voz (antes de começar). É possível pausar e retomar; enquanto grava, a aba **Gravar** mostra o tempo em todas as telas. A gravação é enviada em pedaços de 5 s; mantenha a janela aberta.
 2. **Parar e transcrever:** clique em **Parar** e depois em **Transcrever**, ou em **Descartar gravação** (com confirmação). O idioma é detectado automaticamente.
-3. **Acompanhar:** na aba **Transcrições**, cada item mostra Na fila, Processando, Concluída ou Falhou. Gravações longas levam vários minutos; como referência, 23 minutos de áudio levaram cerca de 3 minutos em CPU.
+3. **Acompanhar:** na aba **Transcrições**, cada item mostra Na fila, Processando, Concluída ou Falhou. Gravações longas levam tempo: como referência, 12 minutos de áudio levaram cerca de 12 minutos com 2 CPUs (mais CPUs aceleram; veja `WHISPER_BOX_CPUS`).
 4. **Abrir a pasta:** em uma transcrição concluída, **Abrir pasta** abre `saida/<job_id>/` no gerenciador de arquivos. Se o painel estiver aberto fora da janela criada pelo comando, o botão vira **Copiar caminho**.
 5. **Logs:** a aba mostra o diagnóstico (motor, modelo, navegador) e os eventos da sessão, com botão para copiar. Nenhum deles contém áudio ou texto da reunião.
 
@@ -120,12 +120,12 @@ Em Linux, arquivos criados pelo container pertencem ao `root`: são legíveis, m
 - A captura exige Chrome ou Edge; Firefox e Safari não capturam o áudio do sistema. No macOS, o áudio do sistema no navegador é limitado.
 - Uma gravação do painel tem no máximo 2 GiB. Fechar a janela no meio de uma gravação perde o que ainda não foi enviado (poucos segundos); o que já chegou fica em `entrada/.gravacoes/`.
 - A transcrição é automática: nomes próprios, siglas, ruído e falas simultâneas podem exigir revisão. Fronteiras de cinco minutos podem dividir palavras. Silêncio gera texto vazio com `no_speech: true`; mídia sem áudio falha.
-- O motor processa um trabalho por vez, em CPU, com `small`/`int8`. A fila é FIFO: uma gravação curta espera as longas que vieram antes (o log `job_started` traz `queue_wait_seconds`). Se o worker cair no meio, o arquivo recomeça do zero, com até três tentativas automáticas (sem retomada por bloco).
+- O motor processa um trabalho por vez, em CPU, com `large-v3-turbo`/`int8`. A fila é FIFO: uma gravação curta espera as longas que vieram antes (o log `job_started` traz `queue_wait_seconds`). Se o worker cair no meio, o arquivo recomeça do zero, com até três tentativas automáticas (sem retomada por bloco).
 - Validado em Windows com Docker Linux amd64. A captura real de áudio do sistema e do microfone no painel foi validada pelo usuário em 20/11/2026 (“todas as funcionalidades estão ok”; registro em [VALIDACAO.md](docs/VALIDACAO.md)); Linux, macOS e ARM não foram ensaiados.
 
 ## Mais detalhes
 
-[docs/VALIDACAO.md](docs/VALIDACAO.md) (medições) · [docs/painel-api.md](docs/painel-api.md) (API do painel). Motor: [faster-whisper](https://github.com/SYSTRAN/faster-whisper), [CTranslate2](https://github.com/OpenNMT/CTranslate2), [PyAV](https://pyav.org/docs/stable/) e [Systran/faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small), cada um com sua licença. O Whisper Box é distribuído sob a licença [MIT](LICENSE); histórico de versões em [CHANGELOG.md](CHANGELOG.md).
+[docs/VALIDACAO.md](docs/VALIDACAO.md) (medições) · [docs/painel-api.md](docs/painel-api.md) (API do painel). Motor: [faster-whisper](https://github.com/SYSTRAN/faster-whisper), [CTranslate2](https://github.com/OpenNMT/CTranslate2), [PyAV](https://pyav.org/docs/stable/) e [mobiuslabsgmbh/faster-whisper-large-v3-turbo](https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo), cada um com sua licença. O Whisper Box é distribuído sob a licença [MIT](LICENSE); histórico de versões em [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -139,7 +139,7 @@ Em Linux, arquivos criados pelo container pertencem ao `root`: são legíveis, m
 
 Transcrever gravações de áudio ou vídeo do usuário **localmente**, com Docker, e devolver os caminhos dos arquivos gerados: TXT com horários, legenda SRT, segmentos JSONL e metadados JSON.
 
-O projeto já contém o motor (faster-whisper `small`, CPU, `int8`, português por padrão na CLI), a fila, a deduplicação e a recuperação de falhas. Tudo isso roda dentro da imagem Docker, inclusive o FFmpeg, que vem embutido como biblioteca no PyAV e decodifica mp4, mp3, m4a, wav e outros formatos. O host não precisa de FFmpeg nem de bibliotecas Python. Seu trabalho é **preparar o ambiente, pedir o arquivo, executar um comando e reportar o resultado**. Depois da preparação inicial, a transcrição roda offline, sem API, chave ou custo de tokens.
+O projeto já contém o motor (faster-whisper `large-v3-turbo`, CPU, `int8`, português por padrão na CLI), a fila, a deduplicação e a recuperação de falhas. Tudo isso roda dentro da imagem Docker, inclusive o FFmpeg, que vem embutido como biblioteca no PyAV e decodifica mp4, mp3, m4a, wav e outros formatos. O host não precisa de FFmpeg nem de bibliotecas Python. Seu trabalho é **preparar o ambiente, pedir o arquivo, executar um comando e reportar o resultado**. Depois da preparação inicial, a transcrição roda offline, sem API, chave ou custo de tokens.
 
 ## Regras invioláveis
 
@@ -207,7 +207,7 @@ A resposta é um JSON com `ready`, `platform`, `project_root`, `checks` e **um**
 | `install_docker` / `install_compose` | Explique ao usuário e peça permissão (`requires_user_approval: true`). Instale com o comando de `next_step.action`. Pode exigir administrador, WSL 2 ou reinício; se você não puder executar, entregue a instrução ao usuário e aguarde. |
 | `start_docker` | Inicie o Docker conforme `action`, aguarde até cerca de 2 minutos e rode `doctor` novamente. |
 | `rebuild` | A imagem Docker está defasada em relação ao código local (`requires_user_approval: false`). Execute o comando de `next_step.action` (`python whisper-box.py stop` e depois `docker compose build ... worker`) e rode `doctor` de novo. |
-| `prepare` | Avise que será baixado ~500 MB uma única vez, com internet. Com o ok, execute `python whisper-box.py prepare` (pode levar vários minutos). |
+| `prepare` | Avise que será baixado ~1,6 GB uma única vez, com internet. Com o ok, execute `python whisper-box.py prepare` (pode levar vários minutos). |
 | `ask_for_recording` | Ambiente pronto. Vá ao passo 3. |
 
 Recursos: o worker usa por padrão até **2 CPUs e 4 GiB de RAM**, sem GPU. O número de CPUs é configurável (`WHISPER_BOX_CPUS`, abaixo); a memória não. Garanta espaço para a imagem, o modelo e as cópias das gravações.
@@ -239,7 +239,7 @@ python whisper-box.py transcribe --job JOB_ID
 
 - **Nunca** submeta a mesma gravação de novo só porque a espera terminou: a fila continua processando. Mesmo que submeta, os mesmos bytes com o mesmo idioma reutilizam o trabalho existente (`reused: true`). A exceção é o trabalho `succeeded` cuja pasta `saida/<job_id>/` foi perdida: reenviar a mesma gravação o reprocessa (novo `job_id`, `reused: false`; o antigo fica `failed` com `output_lost`).
 - Falhas transitórias do Docker durante a espera são repetidas até 2 vezes (2 s e 5 s) pelo próprio comando. Todo erro depois do envio traz o `job_id` em stdout; Ctrl+C devolve `interrupted` e estouro de tempo de um subprocesso devolve `docker_timeout`, ambos com código 1 e o container de CLI removido.
-- Referência medida: 23 minutos de áudio levaram cerca de 3 minutos em CPU. Informe ao usuário que gravações longas podem levar vários minutos.
+- Referência medida: 12 minutos de áudio levaram cerca de 12 minutos com 2 CPUs, mais cerca de 40 s para carregar o modelo na primeira transcrição. Informe ao usuário que a transcrição leva aproximadamente a duração da gravação.
 
 ## Passo 5 — Interpretar e responder
 

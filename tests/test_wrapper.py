@@ -127,7 +127,7 @@ class WrapperTest(CallMixin, unittest.TestCase):
         self.assertEqual(json.loads(lines[-1])['error']['code'], 'docker_error')
 
     def test_prepare_success_prints_exactly_one_json(self):
-        body = b'{"status": "ready", "model": "small", "revision": "r", "reused": true}'
+        body = b'{"status": "ready", "model": "large-v3-turbo", "revision": "r", "reused": true}'
         code, lines, calls = self.call(['prepare'], [completed(0), completed(0, body)])
         self.assertEqual((code, len(lines)), (0, 1))
         self.assertEqual(json.loads(lines[0])['status'], 'ready')
@@ -411,10 +411,11 @@ class DoctorTest(unittest.TestCase):
         self.temp.cleanup()
 
     def write_model(self, size=5, manifest=None):
-        (self.root / 'modelos' / 'small').mkdir(parents=True)
-        (self.root / 'modelos' / 'small' / 'model.bin').write_bytes(b'x' * 5)
+        (self.root / 'modelos' / wrapper.MODEL_NAME).mkdir(parents=True)
+        (self.root / 'modelos' / wrapper.MODEL_NAME / 'model.bin').write_bytes(b'x' * 5)
         if manifest is None:
-            manifest = json.dumps({'revision': 'rev', 'files': {'model.bin': {'size': size, 'sha256': 'h'}}})
+            manifest = json.dumps({'repo': wrapper.MODEL_REPO, 'revision': 'rev',
+                                   'files': {'model.bin': {'size': size, 'sha256': 'h'}}})
         (self.root / 'modelos' / 'manifest.json').write_text(manifest)
 
     def diagnose(self, docker='/usr/bin/docker', responses=(), model=True, **model_options):
@@ -481,8 +482,15 @@ class DoctorTest(unittest.TestCase):
 
     def test_missing_model_file_asks_for_prepare(self):
         self.write_model()
-        (self.root / 'modelos' / 'small' / 'model.bin').unlink()
+        (self.root / 'modelos' / wrapper.MODEL_NAME / 'model.bin').unlink()
         self.assertIsNotNone(wrapper.model_problem(self.root))
+
+    def test_previous_model_asks_for_prepare_without_corruption_warning(self):
+        manifest = json.dumps({'repo': 'Systran/faster-whisper-small', 'revision': 'r', 'files': {}})
+        code, body = self.diagnose(responses=self.ready_responses(), manifest=manifest)
+        self.assertEqual((code, body['next_step']['code']), (1, 'prepare'))
+        self.assertEqual(body['checks']['model']['detail'], wrapper.MODEL_OTHER)
+        self.assertNotIn('corrompido', body['next_step']['action'])
 
     def test_stale_image_label_asks_for_rebuild_without_approval(self):
         code, body = self.diagnose(responses=self.ready_responses(b'0' * 64))
@@ -764,10 +772,11 @@ class PathTest(CallMixin, unittest.TestCase):
         self.assertTrue(arguments[arguments.index('--volume') + 1].endswith(':/source/recording.wav:ro'))
 
 
-class JobIdPatternTest(unittest.TestCase):
-    def test_wrapper_pattern_matches_package_pattern(self):
-        from whisper_box.config import JOB_ID_PATTERN
+class SharedConstantsTest(unittest.TestCase):
+    def test_wrapper_constants_match_package(self):
+        from whisper_box.config import JOB_ID_PATTERN, MODEL_NAME, MODEL_REPO
         self.assertEqual(wrapper.JOB_ID_PATTERN.pattern, JOB_ID_PATTERN)
+        self.assertEqual((wrapper.MODEL_NAME, wrapper.MODEL_REPO), (MODEL_NAME, MODEL_REPO))
 
 
 class HostJoinTest(unittest.TestCase):

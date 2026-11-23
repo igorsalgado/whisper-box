@@ -16,6 +16,10 @@ from . import __version__
 JOB_ID_PATTERN = r"[0-9a-f]{32}"
 JOB_ID = re.compile(JOB_ID_PATTERN)
 SWEEP_INTERVAL = 3600
+# Modelo único do motor. Precisam ficar iguais a MODEL_NAME/MODEL_REPO de whisper-box.py
+# (tests/test_wrapper.py confere). Trocar o modelo exige novo pipeline_version (__init__.py).
+MODEL_NAME = "large-v3-turbo"
+MODEL_REPO = "mobiuslabsgmbh/faster-whisper-large-v3-turbo"
 
 
 def log(event: str, **fields):
@@ -100,7 +104,7 @@ def effective_config(model_revision: str, language: str = "pt") -> dict:
         raise BoxError("invalid_language", "Use pt, en, es ou auto.", 3)
     return {
         "pipeline_version": __version__,
-        "model": "small",
+        "model": MODEL_NAME,
         "model_revision": model_revision,
         "device": "cpu",
         "compute_type": "int8",

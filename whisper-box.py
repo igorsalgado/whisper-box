@@ -35,8 +35,12 @@ USE_EXEC = True
 LIFECYCLE_COMMANDS = ("start", "stop")
 ARTIFACTS = ("text", "srt", "segments", "metadata")
 IMAGE = "whisper-box:local"
-# Precisa ficar igual a JOB_ID_PATTERN de src/whisper_box/config.py (este wrapper não importa o pacote).
+# Precisam ficar iguais aos de src/whisper_box/config.py (este wrapper não importa o pacote).
 JOB_ID_PATTERN = re.compile(r"[0-9a-f]{32}")
+MODEL_NAME = "large-v3-turbo"
+MODEL_REPO = "mobiuslabsgmbh/faster-whisper-large-v3-turbo"
+MODEL_MISSING = "ausente"
+MODEL_OTHER = "outro modelo instalado (sera substituido pelo prepare)"
 RETRY_DELAYS = (2, 5)  # esperas (s) das novas tentativas após falha transitória do Docker
 JOB_TIMEOUT = 120  # status, result, list
 PURGE_TIMEOUT = 900  # purge pode apagar muitos arquivos
@@ -303,20 +307,22 @@ def source_digest(root: Path = None) -> str:
 
 
 def model_problem(root: Path = None):
-    """None se modelos/manifest.json é íntegro (JSON, revisão, arquivos com o tamanho registrado)."""
+    """None se modelos/manifest.json é do modelo atual e íntegro (revisão, arquivos com o tamanho registrado)."""
     root = ROOT if root is None else root
     manifest_path = root / "modelos" / "manifest.json"
     if not manifest_path.is_file():
-        return "ausente"
+        return MODEL_MISSING
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if isinstance(manifest.get("repo"), str) and manifest["repo"] != MODEL_REPO:
+            return MODEL_OTHER
         files = manifest["files"]
         if not isinstance(manifest["revision"], str) or not manifest["revision"] \
                 or not isinstance(files, dict) or not files:
             return "manifest.json incompleto"
         for name, entry in files.items():
             size = entry["size"]
-            path = root / "modelos" / "small" / name
+            path = root / "modelos" / MODEL_NAME / name
             if isinstance(size, bool) or not isinstance(size, int) or not path.is_file() \
                     or path.stat().st_size != size:
                 return "arquivo do modelo ausente ou com tamanho diferente: " + str(name)
@@ -360,8 +366,8 @@ def doctor(out) -> int:
     model_ready = check("model", problem is None, "modelos/manifest.json" if problem is None else problem)
     if not (image_ready and model_ready):
         action = ("Execute: python whisper-box.py prepare (uma vez, com internet; baixa imagem e "
-                  "modelo de aproximadamente 500 MB).")
-        if problem not in (None, "ausente"):
+                  "modelo de aproximadamente 1,6 GB).")
+        if problem not in (None, MODEL_MISSING, MODEL_OTHER):
             action += " O modelo existente parece corrompido: peca ao usuario para preservar ou renomear modelos/ antes."
         steps.append({"code": "prepare", "requires_user_approval": True, "action": action})
     elif label and label not in ("<no value>", "unknown"):

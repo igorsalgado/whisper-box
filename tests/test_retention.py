@@ -11,12 +11,14 @@ from unittest.mock import patch
 from test_pipeline import write_silence
 from whisper_box.config import BoxError, Settings, effective_config
 from whisper_box.jobs import ARTIFACTS, submit
-from whisper_box.model import REQUIRED, sha256_file
+from whisper_box.model import sha256_file
 from whisper_box.painel import Gravacoes
 from whisper_box.pipeline import transcribe
 from whisper_box.retention import (apply_input_retention, clean_partial, parse_policy, purge,
                                    retention_start, sweep_inputs)
 from whisper_box.store import Store
+
+from support import install_fake_model
 
 DAY = 86400
 
@@ -35,14 +37,7 @@ class RetentionTest(unittest.TestCase):
         self.settings = Settings(self.root / 'state', self.root / 'input', self.root / 'output',
                                  self.root / 'models')
         self.settings.initialize()
-        (self.settings.models / 'small').mkdir(parents=True)
-        files = {}
-        for name in REQUIRED:
-            path = self.settings.models / 'small' / name
-            path.write_bytes(b'fixture')
-            files[name] = {'size': path.stat().st_size, 'sha256': sha256_file(path)}
-        (self.settings.models / 'manifest.json').write_text(json.dumps({
-            'repo': 'Systran/faster-whisper-small', 'revision': 'rev', 'files': files}))
+        install_fake_model(self.settings.models, 'rev')
         (self.settings.state / 'heartbeat.json').write_text(json.dumps({'timestamp': time.time()}))
         self.store = Store(self.settings.state)
         self.counter = 0
