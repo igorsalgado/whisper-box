@@ -215,6 +215,28 @@ class PainelTest(unittest.TestCase):
         self.assertEqual(list(self.staging().iterdir()), [])
         self.assertEqual(self.call('DELETE', f'/api/gravacoes/{recording_id}')[0], 404)
 
+    def test_recording_name_uses_browser_timezone(self):
+        started = 1795438260.0  # 2026-11-23 12:51 UTC
+        self.assertEqual(painel.recording_name(started, -180, 'audio/webm'), 'gravacao-2026-11-23_0951.webm')
+        self.assertEqual(painel.recording_name(started, 0, 'audio/ogg'), 'gravacao-2026-11-23_1251.ogg')
+
+    def test_invalid_timezone_is_rejected(self):
+        for offset in ('-180', 1.5, True, 841):
+            with self.subTest(offset=offset):
+                status, body = self.call('POST', '/api/gravacoes', {'mime': 'audio/webm', 'fuso_minutos': offset})
+                self.assertEqual((status, body['error']['code']), (400, 'fuso_invalido'))
+
+    def test_transcribe_names_file_with_start_time_in_browser_timezone(self):
+        names = []
+        self.server.gravacoes.submit = lambda settings, source, language: names.append(source.name) or {
+            'job_id': 'a' * 32, 'status': 'queued', 'reused': False}
+        status, body = self.call('POST', '/api/gravacoes', {'mime': 'audio/webm', 'fuso_minutos': -180})
+        meta = self.staging() / (body['id'] + '.meta')
+        meta.write_text(json.dumps({**json.loads(meta.read_text()), 'started': 1795438260.0}))
+        self.put(body['id'], 0, b'aaa')
+        self.assertEqual(self.call('POST', f'/api/gravacoes/{body["id"]}/transcrever', {})[0], 202)
+        self.assertEqual(names, ['gravacao-2026-11-23_0951.webm'])
+
     # -- transcrição -----------------------------------------------------
     def test_transcribe_submits_readable_name_and_removes_staging(self):
         calls = []

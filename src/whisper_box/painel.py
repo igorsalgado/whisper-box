@@ -12,7 +12,7 @@ import signal
 import threading
 import time
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
@@ -31,6 +31,7 @@ SIZE_CACHE_SECONDS = 60
 CHUNK_LIMIT = 16 * 1024 * 1024
 RECORDING_LIMIT = 2 * 1024 ** 3
 JSON_LIMIT = 4096
+MAX_OFFSET_MINUTES = 14 * 60  # fusos reais vão de UTC-12 a UTC+14
 LANGUAGES = {"pt", "en", "es", "auto"}
 EXTENSIONS = {
     "audio/webm": ".webm", "video/webm": ".webm", "audio/ogg": ".ogg", "video/ogg": ".ogg",
@@ -66,6 +67,12 @@ def extension_for(mime: str):
     return EXTENSIONS.get(str(mime).split(";")[0].strip().lower())
 
 
+def recording_name(started: float, offset_minutes: int, mime: str) -> str:
+    """gravacao-AAAA-MM-DD_HHMM.<ext> com o início da gravação no fuso do navegador."""
+    local = datetime.fromtimestamp(started, timezone(timedelta(minutes=offset_minutes)))
+    return "gravacao-" + local.strftime("%Y-%m-%d_%H%M") + extension_for(mime)
+
+
 class Gravacoes:
     """Staging das gravações em <inputs>/.gravacoes: <id>.part (+ <id>.meta) até transcrever."""
 
@@ -90,7 +97,8 @@ class Gravacoes:
         try:
             meta = json.loads(self._meta(recording_id).read_text(encoding="utf-8"))
             return {"mime": str(meta["mime"]), "next": int(meta["next"]), "size": int(meta["size"]),
-                    "name": meta.get("name")}
+                    "name": meta.get("name"), "started": float(meta.get("started") or time.time()),
+                    "offset": int(meta.get("offset") or 0)}
         except (OSError, ValueError, KeyError, TypeError):
             raise HttpError(404, "gravacao_inexistente", "Gravação inexistente.") from None
 
@@ -103,13 +111,15 @@ class Gravacoes:
         os.replace(temporary, self._meta(recording_id))
 
     # -- operações -----------------------------------------------------------
-    def create(self, mime: str) -> str:
+    def create(self, mime: str, offset_minutes: int = 0) -> str:
+        """`offset_minutes`: fuso do navegador (local menos UTC); o container roda em UTC."""
         if extension_for(mime) is None:
             raise HttpError(415, "mime_invalido", "Tipo de mídia não suportado.")
         recording_id = uuid.uuid4().hex
         with self._lock(recording_id):
             self._part(recording_id).open("xb").close()
-            self._save(recording_id, {"mime": str(mime)[:100], "next": 0, "size": 0, "name": None})
+            self._save(recording_id, {"mime": str(mime)[:100], "next": 0, "size": 0, "name": None,
+                                      "started": time.time(), "offset": offset_minutes})
         return recording_id
 
     def append(self, recording_id: str, seq: int, length: int, stream) -> None:
@@ -220,8 +230,7 @@ class Gravacoes:
             if state["size"] == 0:
                 raise HttpError(400, "gravacao_vazia", "A gravação não tem dados.")
             if state["name"] is None:
-                state["name"] = "gravacao-" + datetime.now().strftime("%Y-%m-%d_%H%M") \
-                    + extension_for(state["mime"])
+                state["name"] = recording_name(state["started"], state["offset"], state["mime"])
                 self._save(recording_id, state)
             final = directory / state["name"]
             part = self._part(recording_id)
@@ -478,10 +487,13 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, body)
 
     def _criar(self):
-        mime = self._read_json().get("mime")
+        body = self._read_json()
+        mime, offset = body.get("mime"), body.get("fuso_minutos", 0)
         if not isinstance(mime, str) or not mime:
             raise HttpError(400, "mime_invalido", "Informe o campo mime.")
-        self._json(201, {"id": self.server.gravacoes.create(mime)})
+        if isinstance(offset, bool) or not isinstance(offset, int) or abs(offset) > MAX_OFFSET_MINUTES:
+            raise HttpError(400, "fuso_invalido", "fuso_minutos deve ser um inteiro de -840 a 840.")
+        self._json(201, {"id": self.server.gravacoes.create(mime, offset)})
 
     def _pedaco(self, recording_id: str, seq: str):
         length = self._length(CHUNK_LIMIT)

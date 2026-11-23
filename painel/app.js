@@ -544,7 +544,8 @@ async function startRecording() {
   // cria a gravação no servidor antes de iniciar
   let id;
   try {
-    const r = await api('POST', '/api/gravacoes', { mime: diagData.mime });
+    // o servidor roda em UTC: o fuso do navegador dá nome à gravação no horário local
+    const r = await api('POST', '/api/gravacoes', { mime: diagData.mime, fuso_minutos: -new Date().getTimezoneOffset() });
     id = r.id;
     log('Gravação criada: ' + id);
   } catch (e) {
