@@ -2,13 +2,25 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [1.1.0] — 2026-11-23
+
+Motor com o Whisper `large-v3-turbo`: transcrição mais fiel em fala coloquial, ainda 100% local e em CPU.
 
 ### Alterado
 
-- **Modelo `large-v3-turbo`** ([mobiuslabsgmbh/faster-whisper-large-v3-turbo](https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo), MIT) no lugar do `small`, ainda em CPU/`int8`, para melhorar a fidelidade em fala coloquial. Download de cerca de 1,6 GB; `prepare` substitui o manifesto do modelo anterior e o `doctor` indica `prepare` quando encontra outro modelo instalado. Medições em [docs/VALIDACAO.md](docs/VALIDACAO.md).
-- **`pipeline_version` 0.2.0:** a inferência mudou, então a deduplicação não reaproveita transcrições do `small` (reenviar uma mídia gera um trabalho novo). As saídas antigas continuam válidas.
-- Nome e repositório do modelo definidos uma única vez (`config.py`, espelhados no wrapper e conferidos por teste); fixture de modelo dos testes centralizada em `tests/support.py`.
+- **Modelo `large-v3-turbo`** ([mobiuslabsgmbh/faster-whisper-large-v3-turbo](https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo), MIT) no lugar do `small`, em CPU/`int8`. Download de cerca de 1,6 GB; o `prepare` substitui um modelo diferente já instalado e o `doctor` pede `prepare` quando o encontra. Nome e repositório ficam só em `config.py`, espelhados no wrapper e conferidos por teste.
+- **`pipeline_version` 0.2.0:** a deduplicação não reaproveita transcrições do modelo anterior; as saídas antigas continuam válidas.
+- **4 CPUs por padrão** (antes 2): medido, 0,74 do tempo do áudio contra 0,97 com 2 CPUs. O `doctor` confere o número de CPUs do Docker (`docker info`) e pede `set_cpus` quando o valor configurado não cabe ou é inválido; ele também lê o `.env` da raiz, como o Compose.
+- **`transcribe` espera até 4 horas** por padrão (antes 2), coerente com o tempo do novo modelo.
+
+### Corrigido
+
+- **Nome da gravação do painel no fuso local:** o arquivo `gravacao-AAAA-MM-DD_HHMM` usava o relógio UTC do container e o momento do clique em Transcrever. Agora usa o início da gravação no fuso do navegador (`fuso_minutos` em `POST /api/gravacoes`).
+- **`peak_memory_bytes` em cgroup v1** (WSL 2 do Docker Desktop): vinha `null`; agora lê `memory.max_usage_in_bytes` quando `memory.peak` não existe.
+
+### Interno
+
+- Fixture de modelo dos testes centralizada em `tests/support.py`; comentários sem referências a planos de trabalho.
 
 ## [1.0.0] — 2026-11-22
 
