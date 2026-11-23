@@ -39,6 +39,7 @@ IMAGE = "whisper-box:local"
 JOB_ID_PATTERN = re.compile(r"[0-9a-f]{32}")
 MODEL_NAME = "large-v3-turbo"
 MODEL_REPO = "mobiuslabsgmbh/faster-whisper-large-v3-turbo"
+DEFAULT_CPUS = 4  # igual ao padrao de WHISPER_BOX_CPUS em compose.yaml e a DEFAULT_CPU_THREADS
 MODEL_MISSING = "ausente"
 MODEL_OTHER = "outro modelo instalado (sera substituido pelo prepare)"
 RETRY_DELAYS = (2, 5)  # esperas (s) das novas tentativas após falha transitória do Docker
@@ -47,6 +48,7 @@ PURGE_TIMEOUT = 900  # purge pode apagar muitos arquivos
 SUBMIT_TIMEOUT = 3600  # cópia de até 2 GiB
 START_TIMEOUT = 300
 PREPARE_TIMEOUT = 3600
+TRANSCRIBE_TIMEOUT = 4 * 3600  # orcamento padrao do transcribe: cobre gravacoes de varias horas
 DIGEST_LABEL = "whisper-box.source-digest"
 HELPER_PORT = 8766
 HELPER_PORT_TRIES = 10
@@ -331,15 +333,42 @@ def model_problem(root: Path = None):
     return None
 
 
+def env_setting(name: str, root: Path = None) -> str:
+    """Valor da variável no ambiente ou, como no Compose, no .env da raiz; '' se ausente."""
+    value = os.environ.get(name, "").strip()
+    if value:
+        return value
+    root = ROOT if root is None else root
+    try:
+        lines = (root / ".env").read_text(encoding="utf-8").splitlines()
+    except (OSError, ValueError):
+        return ""
+    for line in lines:
+        key, separator, raw = line.strip().partition("=")
+        if separator and key.strip() == name:
+            return raw.strip().strip("\"'")
+    return ""
+
+
+def cpu_problem(cpus: str, available: str):
+    """None se WHISPER_BOX_CPUS é um inteiro de 1 a 16 que o Docker comporta (NCPU)."""
+    if not cpus.isdigit() or not 1 <= int(cpus) <= 16:
+        return "WHISPER_BOX_CPUS=%s invalido (inteiro de 1 a 16)" % cpus
+    if available.isdigit() and int(cpus) > int(available):
+        return "WHISPER_BOX_CPUS=%s, mas o Docker tem %s CPUs" % (cpus, available)
+    return None
+
+
 def doctor(out) -> int:
     """Diagnostica o host e indica um único próximo passo para o agente."""
     platform = platform_name()
     checks = {"python": {"ok": sys.version_info >= (3, 8), "detail": sys.version.split()[0]}}
     steps = []
-    cpus = os.environ.get("WHISPER_BOX_CPUS", "").strip()
-    if cpus and cpus != "2":  # informativo: o padrao (2 CPUs) nao aparece
-        threads = os.environ.get("WHISPER_BOX_CPU_THREADS", "").strip() or cpus
-        checks["cpus"] = {"ok": True, "detail": "WHISPER_BOX_CPUS=%s, threads=%s (padrao 2)" % (cpus, threads)}
+    cpus = env_setting("WHISPER_BOX_CPUS")
+    if cpus and cpus != str(DEFAULT_CPUS):  # informativo: o padrao nao aparece
+        threads = env_setting("WHISPER_BOX_CPU_THREADS") or cpus
+        checks["cpus"] = {"ok": True, "detail": "WHISPER_BOX_CPUS=%s, threads=%s (padrao %d)"
+                          % (cpus, threads, DEFAULT_CPUS)}
 
     def check(name, ok, detail, step=None):
         checks[name] = {"ok": bool(ok), "detail": detail}
@@ -354,10 +383,19 @@ def doctor(out) -> int:
     if not check("compose_v2", code == 0, detail if code == 0 else "indisponivel",
                  {"code": "install_compose", "requires_user_approval": True, "action": DOCKER_INSTALL[platform]}):
         return finish_doctor(out, platform, checks, steps)
-    code, detail = probe(["docker", "info", "--format", "{{.OSType}}"])
-    if not check("docker_engine", code == 0 and detail == "linux",
-                 detail if code == 0 else "engine parado ou sem permissao",
+    code, detail = probe(["docker", "info", "--format", "{{.OSType}} {{.NCPU}}"])
+    engine, _, available = (detail or "").partition(" ")
+    if not check("docker_engine", code == 0 and engine == "linux",
+                 engine if code == 0 else "engine parado ou sem permissao",
                  {"code": "start_docker", "requires_user_approval": False, "action": DOCKER_START[platform]}):
+        return finish_doctor(out, platform, checks, steps)
+    cpu_issue = cpu_problem(cpus or str(DEFAULT_CPUS), available)
+    if cpu_issue:
+        suggestion = min(DEFAULT_CPUS, int(available)) if available.isdigit() else DEFAULT_CPUS
+        check("cpus", False, cpu_issue,
+              {"code": "set_cpus", "requires_user_approval": False,
+               "action": "Defina WHISPER_BOX_CPUS=%d no arquivo .env da raiz do projeto e rode doctor de novo."
+                         % suggestion})
         return finish_doctor(out, platform, checks, steps)
     code, label = probe(["docker", "image", "inspect", "--format",
                          '{{ index .Config.Labels "' + DIGEST_LABEL + '" }}', IMAGE])
@@ -399,7 +437,7 @@ def transcribe(rest: list, env: dict, out) -> int:
     target.add_argument("--input")
     target.add_argument("--job")
     parser.add_argument("--language", choices=("pt", "en", "es", "auto"), default=None)
-    parser.add_argument("--timeout-seconds", type=int, default=7200)
+    parser.add_argument("--timeout-seconds", type=int, default=TRANSCRIBE_TIMEOUT)
     args = parser.parse_args(rest)
     if args.job is not None and args.language:
         raise ArgumentError("--language so se aplica a --input.")

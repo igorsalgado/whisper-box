@@ -30,12 +30,20 @@ def worker_lock(settings: Settings):
             fcntl.flock(lock, fcntl.LOCK_UN)
 
 
-def peak_memory_bytes():
+PEAK_MEMORY_FILES = (
+    Path("/sys/fs/cgroup/memory.peak"),  # cgroup v2 (kernel 5.19+)
+    Path("/sys/fs/cgroup/memory/memory.max_usage_in_bytes"),  # cgroup v1 (ex.: WSL 2 do Docker Desktop)
+)
+
+
+def peak_memory_bytes(files=PEAK_MEMORY_FILES):
     """Pico de memória do cgroup do container desde o início dele (não é por job); None se indisponível."""
-    try:
-        return int(Path("/sys/fs/cgroup/memory.peak").read_text().strip())
-    except (OSError, ValueError):
-        return None
+    for path in files:
+        try:
+            return int(path.read_text().strip())
+        except (OSError, ValueError):
+            continue
+    return None
 
 
 def performance_fields(job: dict, metadata: dict) -> dict:

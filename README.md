@@ -31,7 +31,7 @@ O mesmo motor transcreve arquivos de áudio ou vídeo que você já tem (mp4, mp
 - [Python 3.8+](https://www.python.org/downloads/), sem pacotes extras: o wrapper usa só a biblioteca padrão.
 - [Docker](https://docs.docker.com/get-started/get-docker/) com engine Linux (no Windows e no macOS, o Docker Desktop). O FFmpeg já vem dentro da imagem.
 - Cerca de **1,6 GB** de download uma única vez (o modelo), **4 GiB de RAM** livres durante a transcrição e espaço em disco para as gravações.
-- CPU: 2 núcleos por padrão (`WHISPER_BOX_CPUS`). Com 2 CPUs, a transcrição leva mais ou menos a duração da gravação; mais CPUs aceleram.
+- CPU: 4 núcleos por padrão (`WHISPER_BOX_CPUS`; o `doctor` avisa se o Docker tiver menos). Com 4 CPUs, a transcrição leva cerca de três quartos da duração da gravação.
 
 ## Instalação com IA (recomendado)
 
@@ -73,7 +73,7 @@ python whisper-box.py painel     # 3. abre o painel
 
 1. **Gravar:** clique em **Gravar**. No seletor do navegador, escolha **Tela inteira** e marque **Compartilhar áudio do sistema**. O interruptor ao lado do medidor **Microfone** liga ou desliga a sua voz (antes de começar). Dá para pausar e retomar. A gravação é enviada em pedaços de 5 s; mantenha a janela aberta.
 2. **Parar e transcrever:** clique em **Parar** e depois em **Transcrever**, ou em **Descartar gravação** (com confirmação). O idioma é detectado automaticamente.
-3. **Acompanhar:** na aba **Transcrições**, cada item mostra Na fila, Processando, Concluída ou Falhou. A primeira transcrição depois de subir o motor leva cerca de 40 s a mais, para carregar o modelo.
+3. **Acompanhar:** na aba **Transcrições**, cada item mostra Na fila, Processando, Concluída ou Falhou. A primeira transcrição depois de subir o motor leva cerca de 1 minuto a mais, para carregar o modelo.
 4. **Abrir a pasta:** numa transcrição concluída, **Abrir pasta** abre `saida/<job_id>/` no gerenciador de arquivos. Fora da janela criada pelo comando, o botão vira **Copiar caminho**.
 5. **Logs:** a aba mostra o diagnóstico (motor, modelo, navegador, disco) e os eventos da sessão, com botão para copiar. Nada ali contém áudio ou texto da reunião.
 
@@ -205,10 +205,12 @@ A resposta é um JSON com `ready`, `platform`, `project_root`, `checks` e **um**
 | `install_docker` / `install_compose` | Explique e peça permissão (`requires_user_approval: true`). Instale com o comando de `next_step.action`. Pode exigir administrador, WSL 2 ou reinício; se você não puder executar, entregue a instrução ao usuário e aguarde. |
 | `start_docker` | Inicie o Docker conforme `action`, aguarde até cerca de 2 minutos e rode `doctor` de novo. |
 | `prepare` | Avise que serão baixados cerca de 1,6 GB uma única vez, com internet. Com o ok, execute `python whisper-box.py prepare` (vários minutos). Se `checks.model.detail` indicar outro modelo instalado, o `prepare` o substitui. |
+| `set_cpus` | O Docker tem menos CPUs que `WHISPER_BOX_CPUS` (padrão 4) ou o valor é inválido (`requires_user_approval: false`). Grave a linha de 
+ext_step.action` no arquivo `.env` da raiz (crie se não existir) e rode `doctor` de novo. |
 | `rebuild` | A imagem está defasada em relação ao código local (`requires_user_approval: false`). Execute o comando de `next_step.action` (`python whisper-box.py stop` e o `docker compose build ... worker` indicado) e rode `doctor` de novo. |
 | `ask_for_recording` | Ambiente pronto. Vá ao passo 3. |
 
-Recursos: o worker usa até **2 CPUs e 4 GiB de RAM** por padrão, sem GPU. O número de CPUs é configurável (`WHISPER_BOX_CPUS`, na Referência); a memória não.
+Recursos: o worker usa até **4 CPUs e 4 GiB de RAM** por padrão, sem GPU. O número de CPUs é configurável (`WHISPER_BOX_CPUS`, na Referência); a memória não.
 
 ## Passo 3 — Pedir a gravação ao usuário
 
@@ -227,8 +229,8 @@ python whisper-box.py transcribe --input "CAMINHO" --language pt
 ```
 
 - `--language`: `pt` (padrão da CLI), `en`, `es` ou `auto` (o painel usa `auto`).
-- O comando sobe o worker (sem o painel), copia e enfileira a gravação, aguarda e verifica o resultado. Ele **bloqueia até terminar**, com orçamento de 2 horas (`--timeout-seconds`, de 1 a 86400).
-- **Tempo:** com 2 CPUs, aproximadamente a duração da gravação, mais cerca de 40 s para carregar o modelo na primeira transcrição do worker. Avise o usuário antes de começar. Para gravações acima de ~1h30, passe um `--timeout-seconds` maior ou retome depois.
+- O comando sobe o worker (sem o painel), copia e enfileira a gravação, aguarda e verifica o resultado. Ele **bloqueia até terminar**, com orçamento de 4 horas (`--timeout-seconds`, de 1 a 86400).
+- **Tempo:** com 4 CPUs, cerca de três quartos da duração da gravação (uma reunião de 1 h leva uns 45 min), mais cerca de 1 minuto para carregar o modelo na primeira transcrição do worker. Avise o usuário antes de começar. Para gravações acima de ~5 h, passe um `--timeout-seconds` maior ou retome depois.
 - stderr recebe `{"event": "whisper_waiting", "job_id": "..."}`. **Guarde o `job_id`.**
 - Se a sua ferramenta de execução tiver limite de tempo, rode o comando em segundo plano. Se a execução cair ou o orçamento acabar, retome com:
 
@@ -308,7 +310,7 @@ Todos são `python whisper-box.py COMANDO` e escrevem um único JSON em stdout (
 
 | Comando | Uso |
 | --- | --- |
-| `doctor` | Diagnostica Python, Docker, Compose, engine, imagem e modelo; indica um `next_step`. Código 0 quando pronto, 1 caso contrário. |
+| `doctor` | Diagnostica Python, Docker, Compose, engine, CPUs, imagem e modelo; indica um `next_step`. Código 0 quando pronto, 1 caso contrário. |
 | `prepare` | Uma vez, com internet: constrói a imagem (saída do build em stderr) e baixa e verifica o modelo. Reaproveita a revisão já instalada e substitui um modelo diferente. Um único JSON em stdout, inclusive em falha. |
 | `transcribe --input CAMINHO` | Fluxo completo: sobe o worker, submete, espera e verifica o resultado. Aceita `--language` (`pt`, `en`, `es`, `auto`; padrão `pt`) e `--timeout-seconds`. |
 | `transcribe --job ID` | Retoma um trabalho existente, sem submeter de novo (não aceita `--language`). |
@@ -332,7 +334,7 @@ Defina num `.env` ao lado do `compose.yaml` (vale para todos os comandos) e rode
 
 | Variável | Padrão | Efeito |
 | --- | --- | --- |
-| `WHISPER_BOX_CPUS` | `2` | CPUs do worker e threads de inferência. As threads **entram na deduplicação** (contagens diferentes produzem textos diferentes), então mudar o valor reprocessa uma mídia já transcrita. O `doctor` informa o valor quando não é 2. |
+| `WHISPER_BOX_CPUS` | `4` | CPUs do worker e threads de inferência (inteiro de 1 a 16, até o número de CPUs do Docker). As threads **entram na deduplicação** (contagens diferentes produzem textos diferentes), então mudar o valor reprocessa uma mídia já transcrita. O `doctor` informa o valor quando não é 4. |
 | `WHISPER_BOX_CPU_THREADS` | igual a `WHISPER_BOX_CPUS` | Threads de inferência separadas das CPUs (para benchmark). |
 | `WHISPER_BOX_INPUT_RETENTION` | `delete` | Cópia de entrada: `delete`, `keep` ou `<N>d`. |
 | `WHISPER_BOX_STALL_SECONDS` | `1200` | Job sem progresso por mais de N s registra `job_stalled` e aparece em `stalled` no `health`; não reinicia nada. |
@@ -353,7 +355,7 @@ Defina num `.env` ao lado do `compose.yaml` (vale para todos os comandos) e rode
 ### Limitações para informar ao usuário
 
 - Sem captura ao vivo pela CLI (a captura é do painel), sem identificação de falantes e sem resumo automático.
-- A transcrição leva aproximadamente a duração da gravação com 2 CPUs.
+- A transcrição leva cerca de três quartos da duração da gravação com 4 CPUs.
 - Silêncio gera texto vazio (`no_speech: true`); mídia sem áudio falha. Fronteiras de cinco minutos podem cortar uma palavra.
 - Validado em Windows com Docker Linux amd64; Linux e macOS são suportados, mas sem ensaio completo registrado; ARM não foi testado.
 

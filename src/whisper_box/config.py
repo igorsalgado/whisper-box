@@ -63,7 +63,7 @@ class Settings:
             path.mkdir(parents=True, exist_ok=True)
 
 
-DEFAULT_CPU_THREADS = 2
+DEFAULT_CPU_THREADS = 4  # igual a DEFAULT_CPUS de whisper-box.py e ao padrao do compose.yaml
 DEFAULT_STALL_SECONDS = 1200
 
 
@@ -92,7 +92,7 @@ def stall_seconds(value=None) -> float:
 def runtime_config(threads=None) -> dict:
     """Configuração de execução registrada em `runtime` nos metadados (auditoria).
 
-    As threads também entram no fingerprint (`effective_config`): a medição da A06 mostrou que
+    As threads também entram no fingerprint (`effective_config`): medições mostraram que
     2, 3 e 4 threads produzem textos diferentes."""
     value = cpu_threads()[0] if threads is None else threads
     cpus = os.getenv("WHISPER_BOX_CPUS")
@@ -108,7 +108,7 @@ def effective_config(model_revision: str, language: str = "pt") -> dict:
         "model_revision": model_revision,
         "device": "cpu",
         "compute_type": "int8",
-        "cpu_threads": cpu_threads()[0],  # medido em A06: o numero de threads altera o texto
+        "cpu_threads": cpu_threads()[0],  # o numero de threads altera o texto
         "beam_size": 5,
         "language": language,
         "vad_filter": True,

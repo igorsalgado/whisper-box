@@ -1,4 +1,4 @@
-"""A06: threads configuráveis, progresso/saúde, observabilidade e migração do banco."""
+"""Threads configuráveis, progresso/saúde, observabilidade e migração do banco."""
 import io
 import json
 import os
@@ -33,17 +33,17 @@ def settings_in(root: Path) -> Settings:
 
 class ConfigTest(unittest.TestCase):
     def test_cpu_threads_default_range_and_invalid_values(self):
-        self.assertEqual(cpu_threads(''), (2, True))
-        self.assertEqual(cpu_threads('4'), (4, True))
+        self.assertEqual(cpu_threads(''), (4, True))
+        self.assertEqual(cpu_threads('2'), (2, True))
         self.assertEqual(cpu_threads('16'), (16, True))
         for bad in ('0', '17', '-1', 'x', '2.5'):
-            self.assertEqual(cpu_threads(bad), (2, False), bad)
+            self.assertEqual(cpu_threads(bad), (4, False), bad)
 
     def test_cpu_threads_reads_environment(self):
         with patch.dict('os.environ', {'WHISPER_BOX_CPU_THREADS': '3'}):
             self.assertEqual(cpu_threads(), (3, True))
         with patch.dict('os.environ', {}, clear=True):
-            self.assertEqual(cpu_threads(), (2, True))
+            self.assertEqual(cpu_threads(), (4, True))
 
     def test_stall_seconds_default_and_invalid(self):
         self.assertEqual(stall_seconds(''), 1200)
@@ -52,23 +52,23 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(stall_seconds(bad), 1200)
 
     def test_runtime_config_reads_environment(self):
-        with patch.dict('os.environ', {'WHISPER_BOX_CPUS': '4'}):
-            self.assertEqual(runtime_config(4), {'cpu_threads': 4, 'cpus': '4'})
+        with patch.dict('os.environ', {'WHISPER_BOX_CPUS': '6'}):
+            self.assertEqual(runtime_config(6), {'cpu_threads': 6, 'cpus': '6'})
         with patch.dict('os.environ', {}, clear=True):
-            self.assertEqual(runtime_config(), {'cpu_threads': 2, 'cpus': None})
+            self.assertEqual(runtime_config(), {'cpu_threads': 4, 'cpus': None})
 
     def test_threads_stay_in_the_fingerprint_config(self):
-        # A06 medida: 2, 3 e 4 threads produzem textos diferentes; por isso entram na deduplicacao.
+        # Medido: 2, 3 e 4 threads produzem textos diferentes; por isso entram na deduplicacao.
         with patch.dict('os.environ', {}, clear=True):
             default = effective_config('rev')
-        self.assertEqual(default['cpu_threads'], 2)
+        self.assertEqual(default['cpu_threads'], 4)
         self.assertEqual(default['pipeline_version'], __version__)
-        with patch.dict('os.environ', {'WHISPER_BOX_CPU_THREADS': '4'}):
-            four = effective_config('rev')
-        self.assertEqual(four['cpu_threads'], 4)
-        self.assertNotEqual(four, default)
+        with patch.dict('os.environ', {'WHISPER_BOX_CPU_THREADS': '2'}):
+            two = effective_config('rev')
+        self.assertEqual(two['cpu_threads'], 2)
+        self.assertNotEqual(two, default)
         with patch.dict('os.environ', {'WHISPER_BOX_CPU_THREADS': 'abc'}):
-            self.assertEqual(effective_config('rev')['cpu_threads'], 2)
+            self.assertEqual(effective_config('rev')['cpu_threads'], 4)
 
 
 class StoreTest(unittest.TestCase):
@@ -250,6 +250,12 @@ class ObservabilityTest(unittest.TestCase):
     def test_peak_memory_falls_back_to_none(self):
         with patch.object(worker.Path, 'read_text', side_effect=OSError):
             self.assertIsNone(worker.peak_memory_bytes())
+
+    def test_peak_memory_reads_cgroup_v1_when_v2_is_missing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            v1 = Path(temp) / 'memory.max_usage_in_bytes'
+            v1.write_text('2048\n')
+            self.assertEqual(worker.peak_memory_bytes((Path(temp) / 'memory.peak', v1)), 2048)
 
     def test_pipeline_returns_metadata_with_runtime(self):
         class Model:

@@ -8,7 +8,7 @@ x-runtime: &runtime
   cpus: 0.5
   mem_limit: 256m
   pids_limit: 128
-  # A07: mesmo endurecimento do painel. O processo roda como root, mas sem nenhuma capability: os
+  # Mesmo endurecimento do painel. O processo roda como root, mas sem nenhuma capability: os
   # bind mounts e o volume sao do root (dono e permissoes 0755/0644), entao ler, escrever e apagar
   # em /state, /input e /output nao dependem de CAP_DAC_OVERRIDE, CHOWN ou FOWNER.
   # Escrita so em volumes (/state, /input, /output; /models no prepare) e nos tmpfs abaixo
@@ -19,8 +19,8 @@ x-runtime: &runtime
   security_opt: ["no-new-privileges:true"]
   environment: &environment
     HF_HUB_OFFLINE: "1"
-    # A06: as threads entram na deduplicacao; todo servico que enfileira precisa do mesmo valor do worker.
-    WHISPER_BOX_CPU_THREADS: ${WHISPER_BOX_CPU_THREADS:-${WHISPER_BOX_CPUS:-2}}
+    # As threads entram na deduplicacao; todo servico que enfileira precisa do mesmo valor do worker.
+    WHISPER_BOX_CPU_THREADS: ${WHISPER_BOX_CPU_THREADS:-${WHISPER_BOX_CPUS:-4}}
     WHISPER_BOX_STATE: /state
     WHISPER_BOX_INPUT: /input
     WHISPER_BOX_OUTPUT: /output
@@ -38,7 +38,7 @@ x-runtime: &runtime
       max-file: "2"
 
 services:
-  # Painel de gravacao (A02/F3): API local + pagina estatica (biblioteca padrao).
+  # Painel de gravacao: API local + pagina estatica (biblioteca padrao).
   # Unico servico com rede (bridge propria) e porta publicada, somente em loopback.
   # Recebe a gravacao em entrada/.gravacoes e a envia ao worker pela fila (state);
   # le saida/ e modelos/ somente leitura. O worker segue com network_mode: none.
@@ -88,14 +88,14 @@ services:
     command: [worker]
     environment:
       <<: *environment
-      # A04: delete (padrao, decisao D1) apaga entrada/<job_id>/ apos sucesso verificado; keep ou <N>d.
+      # delete (padrao) apaga entrada/<job_id>/ apos sucesso verificado; keep ou <N>d.
       WHISPER_BOX_INPUT_RETENTION: ${WHISPER_BOX_INPUT_RETENTION:-delete}
-      # A06: CPU configuravel (padrao 2). Threads e OMP derivam de WHISPER_BOX_CPUS; WHISPER_BOX_CPU_THREADS
-      # permite separar (benchmark). Memoria (4g) e rede nao mudam.
-      WHISPER_BOX_CPUS: ${WHISPER_BOX_CPUS:-2}
-      OMP_NUM_THREADS: ${WHISPER_BOX_CPU_THREADS:-${WHISPER_BOX_CPUS:-2}}
+      # CPUs (padrao 4; o doctor confere se o Docker comporta). Threads e OMP derivam de WHISPER_BOX_CPUS;
+      # WHISPER_BOX_CPU_THREADS permite separar (benchmark). Memoria (4g) e rede nao mudam.
+      WHISPER_BOX_CPUS: ${WHISPER_BOX_CPUS:-4}
+      OMP_NUM_THREADS: ${WHISPER_BOX_CPU_THREADS:-${WHISPER_BOX_CPUS:-4}}
       WHISPER_BOX_STALL_SECONDS: ${WHISPER_BOX_STALL_SECONDS:-1200}
-    cpus: ${WHISPER_BOX_CPUS:-2}
+    cpus: ${WHISPER_BOX_CPUS:-4}
     mem_limit: 4g
     memswap_limit: 4g
     stop_grace_period: 20s

@@ -12,7 +12,7 @@ WRAPPER = Path(__file__).resolve().parents[1] / 'whisper-box.py'
 spec = importlib.util.spec_from_file_location('whisper_box_wrapper', WRAPPER)
 wrapper = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(wrapper)
-# Os testes legados simulam um unico `docker compose run`; o caminho `exec` (A06) tem testes proprios
+# Os testes legados simulam um unico `docker compose run`; o caminho `exec` tem testes proprios
 # (ExecTest), que reativam a opcao.
 wrapper.USE_EXEC = False
 
@@ -774,9 +774,10 @@ class PathTest(CallMixin, unittest.TestCase):
 
 class SharedConstantsTest(unittest.TestCase):
     def test_wrapper_constants_match_package(self):
-        from whisper_box.config import JOB_ID_PATTERN, MODEL_NAME, MODEL_REPO
+        from whisper_box.config import DEFAULT_CPU_THREADS, JOB_ID_PATTERN, MODEL_NAME, MODEL_REPO
         self.assertEqual(wrapper.JOB_ID_PATTERN.pattern, JOB_ID_PATTERN)
         self.assertEqual((wrapper.MODEL_NAME, wrapper.MODEL_REPO), (MODEL_NAME, MODEL_REPO))
+        self.assertEqual(wrapper.DEFAULT_CPUS, DEFAULT_CPU_THREADS)
 
 
 class HostJoinTest(unittest.TestCase):
@@ -851,7 +852,7 @@ if __name__ == '__main__':
 
 
 class ExecTest(CallMixin, unittest.TestCase):
-    """A06: consultas leves usam `exec` no worker em execucao, com fallback para `run --rm cli`."""
+    """Consultas leves usam `exec` no worker em execucao, com fallback para `run --rm cli`."""
 
     def setUp(self):
         patcher = patch.object(wrapper, 'USE_EXEC', True)
@@ -961,10 +962,43 @@ class DoctorCpuTest(unittest.TestCase):
             wrapper.doctor(out)
         return json.loads(out.getvalue())
 
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.addCleanup(self.temp.cleanup)
+        patcher = patch.object(wrapper, 'ROOT', self.root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_default_cpu_is_not_reported_and_custom_cpu_is(self):
         base = {'WHISPER_BOX_CPUS': '', 'WHISPER_BOX_CPU_THREADS': ''}
         self.assertNotIn('cpus', self.run_doctor(base)['checks'])
-        self.assertNotIn('cpus', self.run_doctor({**base, 'WHISPER_BOX_CPUS': '2'})['checks'])
-        detail = self.run_doctor({**base, 'WHISPER_BOX_CPUS': '4'})['checks']['cpus']
+        self.assertNotIn('cpus', self.run_doctor({**base, 'WHISPER_BOX_CPUS': '4'})['checks'])
+        detail = self.run_doctor({**base, 'WHISPER_BOX_CPUS': '6'})['checks']['cpus']
         self.assertTrue(detail['ok'])
-        self.assertIn('WHISPER_BOX_CPUS=4', detail['detail'])
+        self.assertIn('WHISPER_BOX_CPUS=6', detail['detail'])
+
+    def test_env_file_is_read_like_compose_and_environment_wins(self):
+        (self.root / '.env').write_text('# comentario\nWHISPER_BOX_CPUS="8"\n', encoding='utf-8')
+        with patch.dict(wrapper.os.environ, {'WHISPER_BOX_CPUS': ''}):
+            self.assertEqual(wrapper.env_setting('WHISPER_BOX_CPUS'), '8')
+        with patch.dict(wrapper.os.environ, {'WHISPER_BOX_CPUS': '3'}):
+            self.assertEqual(wrapper.env_setting('WHISPER_BOX_CPUS'), '3')
+
+    def test_more_cpus_than_docker_has_asks_to_set_cpus(self):
+        responses = [completed(0, b'2.29.0'), completed(0, b'linux 2')]
+        out = io.StringIO()
+        with patch.dict(wrapper.os.environ, {'WHISPER_BOX_CPUS': ''}), \
+                patch.object(wrapper.shutil, 'which', return_value='/usr/bin/docker'), \
+                patch.object(wrapper.subprocess, 'run', side_effect=lambda *a, **k: responses.pop(0)):
+            self.assertEqual(wrapper.doctor(out), 1)
+        body = json.loads(out.getvalue())
+        self.assertEqual(body['next_step']['code'], 'set_cpus')
+        self.assertFalse(body['next_step']['requires_user_approval'])
+        self.assertIn('WHISPER_BOX_CPUS=2', body['next_step']['action'])
+
+    def test_cpu_problem(self):
+        self.assertIsNone(wrapper.cpu_problem('4', '12'))
+        self.assertIsNone(wrapper.cpu_problem('4', ''))
+        for cpus, available in (('6', '4'), ('0', '12'), ('17', '32'), ('1.5', '12'), ('x', '12')):
+            self.assertIsNotNone(wrapper.cpu_problem(cpus, available), (cpus, available))
