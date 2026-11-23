@@ -203,7 +203,7 @@ class JobsTest(unittest.TestCase):
                 self.enqueue()
         self.assertEqual(list(self.settings.inputs.iterdir()), [])
 
-    # -- I5: error só em failed ---------------------------------------------
+    # -- error só em failed ---------------------------------------------
     def test_requeued_job_after_recover_exposes_no_error_but_failed_job_does(self):
         job_id = self.enqueue()
         self.store.claim()
@@ -220,7 +220,7 @@ class JobsTest(unittest.TestCase):
         response = status(self.settings, job_id)
         self.assertEqual((response['status'], response['error']['code']), ('failed', 'interrupted_limit'))
 
-    # -- I6: reprocessar quando a saída foi perdida --------------------------
+    # -- reprocessar quando a saída foi perdida --------------------------
     def succeed(self, job_id):
         self.store.claim()
         self.publish(job_id)

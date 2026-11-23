@@ -1,4 +1,4 @@
-"""Retenção e limpeza de disco (A04): .partial, cópia de entrada e remoção explícita (purge).
+"""Retenção e limpeza de disco: .partial, cópia de entrada e remoção explícita (purge).
 
 Regras: nunca toca no arquivo original do usuário (a CLI só o lê), nunca apaga `saida/<job_id>/`
 fora do `purge --yes`, e só remove caminhos derivados de `Settings` e de um job_id validado.
@@ -95,7 +95,7 @@ def clean_partial(settings: Settings) -> dict:
 def retention_start(settings: Settings, now: float = None) -> float:
     """Instante em que a retenção passou a valer neste estado.
 
-    Jobs concluídos antes dele (histórico anterior à A04) não são apagados automaticamente; a
+    Jobs concluídos antes dele não são apagados automaticamente; a
     limpeza do histórico é explícita (`purge`).
     """
     path = settings.state / MARKER

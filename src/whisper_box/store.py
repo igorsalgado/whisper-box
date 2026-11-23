@@ -34,7 +34,7 @@ class Store:
                 CREATE UNIQUE INDEX IF NOT EXISTS active_fingerprint ON jobs(fingerprint)
                     WHERE status IN ('queued','running','succeeded');
             """)
-            # Migração aditiva (A06): instante do último progresso, usado pelo healthcheck.
+            # Migração aditiva: instante do último progresso, usado pelo healthcheck.
             columns = {row["name"] for row in db.execute("PRAGMA table_info(jobs)")}
             if "progress_at" not in columns:
                 try:
