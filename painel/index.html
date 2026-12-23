@@ -54,7 +54,8 @@
 
   <!-- TRANSCRIÇÕES -->
   <section id="v-transcricoes" class="view scroll" data-rota="transcricoes" aria-labelledby="h-tr" hidden>
-    <h1 id="h-tr" class="sr-only" tabindex="-1">Transcrições</h1>
+    <div class="tr-cabecalho"><h1 id="h-tr" tabindex="-1">Transcrições</h1><span id="trContagem" class="tr-contagem"></span></div>
+    <p class="tr-legenda">Suas reuniões, pelo assunto.</p>
     <div id="trErro" class="caixa erro" role="status" hidden>
       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="var(--danger)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
       <span>Sem conexão com o painel. Tentando de novo…</span>

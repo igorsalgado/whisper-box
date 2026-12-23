@@ -1,5 +1,6 @@
 import fcntl
 import json
+import multiprocessing
 import os
 import signal
 import threading
@@ -13,6 +14,7 @@ from .jobs import complete_output
 from .model import model_dir, read_manifest
 from .retention import (apply_input_retention, clean_partial, parse_policy, retention_start,
                         sweep_inputs)
+from .resources import inference_slot
 from .store import Store
 
 
@@ -98,6 +100,85 @@ def sweep(settings: Settings, store: Store, policy: tuple, since: float):
         log("sweep_failed", exception_type=type(exc).__name__)
 
 
+def transcribe_child(connection, settings, job, job_threads, revision):
+    """Bibliotecas e pesos pertencem apenas a este processo de uma transcrição."""
+    def interrupted(_signal, _frame):
+        raise SystemExit(0)
+    signal.signal(signal.SIGTERM, interrupted)
+    signal.signal(signal.SIGINT, interrupted)
+    try:
+        from faster_whisper import WhisperModel
+        from .pipeline import transcribe
+        model = WhisperModel(str(model_dir(settings.models)), device="cpu", compute_type="int8",
+                             cpu_threads=job_threads, num_workers=1, local_files_only=True)
+        log("model_loaded", revision=revision, cpu_threads=job_threads)
+        metadata = transcribe(settings, job, model,
+                              lambda seconds: connection.send(("progress", seconds)),
+                              runtime_config(job_threads))
+        connection.send(("result", metadata))
+    except Exception as exc:
+        error = exc if isinstance(exc, BoxError) else BoxError(
+            "transcription_failed", f"Falha no processamento ({type(exc).__name__}).")
+        connection.send(("error", (error.code, str(error), error.exit_code)))
+    finally:
+        connection.close()
+
+
+def run_transcription(settings, job, report, job_threads, revision, target=None):
+    """Espera o filho sair antes de liberar a vaga para o Qwen ou próximo áudio."""
+    context = multiprocessing.get_context("spawn")
+    receive, send = context.Pipe(duplex=False)
+    process = context.Process(target=target or transcribe_child,
+                              args=(send, settings, job, job_threads, revision))
+    result = None
+    try:
+        process.start()
+        send.close()
+        while True:
+            if receive.poll(0.2):
+                try:
+                    kind, value = receive.recv()
+                except EOFError:
+                    break
+                if kind == "progress":
+                    report(value)
+                elif kind == "error":
+                    raise BoxError(*value)
+                elif kind == "result":
+                    result = value
+                    break
+            elif not process.is_alive():
+                break
+        if result is None:
+            raise BoxError("transcription_failed", "O processo de transcrição encerrou sem resultado.")
+        return result
+    finally:
+        send.close()
+        receive.close()
+        if process.pid is not None:
+            # Também cobre SIGTERM no supervisor e falhas do filho. A limpeza
+            # normal do pipeline tem tempo de remover sua saída parcial.
+            if result is None and process.is_alive():
+                process.terminate()
+            process.join(timeout=10)
+            if process.is_alive():
+                process.kill()
+                process.join(timeout=2)
+            if process.is_alive():
+                raise BoxError("transcription_failed", "Não foi possível encerrar o processo de transcrição.")
+            process.close()
+            if result is None:
+                # Um crash nativo/kill não executa o finally do pipeline. O
+                # supervisor ainda tem worker.lock e o filho já foi encerrado.
+                try:
+                    cleaned = clean_partial(settings)
+                    if cleaned["items"]:
+                        log("partial_cleaned", items=cleaned["items"], bytes_freed=cleaned["bytes"])
+                except OSError as exc:
+                    log("partial_cleanup_failed", exception_type=type(exc).__name__)
+            log("model_released", job_id=job["id"])
+
+
 def run(settings: Settings):
     settings.initialize()
     with worker_lock(settings):
@@ -127,11 +208,9 @@ def run(settings: Settings):
         current = {}
         thread = threading.Thread(target=heartbeat, args=(settings, stop, current), daemon=True)
         thread.start()
-        model = None
         threads, threads_valid = cpu_threads()
         if not threads_valid:
             log("cpu_threads_invalid", fallback=threads)
-        loaded_threads = None
         try:
             log("worker_ready", model=MODEL_NAME, revision=manifest["revision"], **runtime_config(threads))
             while not stop.is_set():
@@ -156,17 +235,8 @@ def run(settings: Settings):
                         raise BoxError("model_changed", "O modelo instalado não corresponde ao trabalho.")
                     # As threads fazem parte do fingerprint: o job roda com as threads com que foi enfileirado.
                     job_threads = config.get("cpu_threads", threads)
-                    if model is None or loaded_threads != job_threads:
-                        from faster_whisper import WhisperModel
-                        model = None  # libera o modelo anterior antes de carregar o novo
-                        model = WhisperModel(
-                            str(model_dir(settings.models)), device="cpu", compute_type="int8",
-                            cpu_threads=job_threads, num_workers=1, local_files_only=True,
-                        )
-                        loaded_threads = job_threads
-                        log("model_loaded", revision=manifest["revision"], cpu_threads=job_threads)
-                    from .pipeline import transcribe
-                    metadata = transcribe(settings, job, model, report, runtime_config(job_threads))
+                    with inference_slot(settings, "whisper", stop):
+                        metadata = run_transcription(settings, job, report, job_threads, manifest["revision"])
                     store.finish(job["id"])
                     log("job_succeeded", job_id=job["id"], **performance_fields(job, metadata))
                     try:

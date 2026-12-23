@@ -50,6 +50,7 @@ DOWNLOADS = {"text": ("transcricao.txt", "text/plain; charset=utf-8", ".txt"),
 STATUS_BY_CODE = {
     "worker_unavailable": 503, "model_not_ready": 503, "invalid_language": 400,
     "job_not_found": 404, "input_not_found": 404, "input_changed": 409,
+    "summary_model_not_ready": 503, "arquivo_indisponivel": 409,
 }
 
 
@@ -452,6 +453,8 @@ class Handler(BaseHTTPRequestHandler):
             ("DELETE", rf"/api/gravacoes/({ID_PATTERN})", self._cancelar),
             ("GET", r"/api/transcricoes", self._listar),
             ("GET", rf"/api/transcricoes/({ID_PATTERN})", self._detalhe),
+            ("POST", rf"/api/transcricoes/({ID_PATTERN})/resumo", self._resumir),
+            ("PUT", rf"/api/transcricoes/({ID_PATTERN})/resumo", self._editar_resumo),
             ("GET", rf"/api/transcricoes/({ID_PATTERN})/arquivos/(text|srt)", self._arquivo),
         ]
         allowed = False
@@ -528,6 +531,8 @@ class Handler(BaseHTTPRequestHandler):
             item["error"] = {"code": job["error_code"], "message": job["error_message"]}
         if job["status"] == "succeeded":
             item["pasta"] = self._pasta(job["id"])
+            from .summary import public
+            item["resumo"] = public(self.server.settings, job)
         return item
 
     def _listar(self):
@@ -541,7 +546,19 @@ class Handler(BaseHTTPRequestHandler):
         body["source_name"] = job["source_name"]
         if job["status"] == "succeeded" and jobs.complete_output(settings, job):
             body["downloads"] = {key: f"/api/transcricoes/{job_id}/arquivos/{key}" for key in DOWNLOADS}
+        if job["status"] == "succeeded":
+            from .summary import public
+            body["resumo"] = public(settings, job)
         self._json(200, body)
+
+    def _resumir(self, job_id: str):
+        from .summary import request
+        self._read_json()
+        self._json(202, request(self.server.settings, job_id))
+
+    def _editar_resumo(self, job_id: str):
+        from .summary import save_manual
+        self._json(200, save_manual(self.server.settings, job_id, self._read_json()))
 
     def _arquivo(self, job_id: str, kind: str):
         settings = self.server.settings

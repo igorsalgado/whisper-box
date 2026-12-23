@@ -27,7 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-COMMANDS = "doctor, prepare, start, stop, painel, transcribe, submit, status, wait, result, list, purge ou logs"
+COMMANDS = "doctor, prepare, prepare-summary, start, stop, painel, transcribe, submit, status, wait, result, list, purge ou logs"
 JOB_COMMANDS = ("status", "wait", "result", "list", "purge")
 # Consultas leves: tentam `docker compose exec` no worker em execução (~1 s) antes do `run` (5 a 10 s).
 EXEC_COMMANDS = ("status", "wait", "result", "list")
@@ -176,7 +176,7 @@ def exec_arguments(command: str, rest: list) -> list:
 
 
 def start_arguments() -> list:
-    return ["up", "-d", "--no-build", "--pull", "never", "--wait", "--wait-timeout", "90", "worker"]
+    return ["up", "-d", "--no-build", "--pull", "never", "--wait", "--wait-timeout", "90", "worker", "resumidor"]
 
 
 def painel_arguments() -> list:
@@ -788,7 +788,7 @@ def wait_timeout(rest: list) -> int:
     return 30
 
 
-def prepare(compose: list, env: dict, out) -> int:
+def prepare(compose: list, env: dict, out, summary_only: bool = False) -> int:
     """Build da imagem (saída para stderr) e preparo do modelo; stdout recebe um único JSON."""
     build = compose + ["build", "--build-arg", "SOURCE_DIGEST=" + source_digest(), "worker"]
     if run_to_stderr(build, env, None) != 0:
@@ -796,8 +796,10 @@ def prepare(compose: list, env: dict, out) -> int:
         return 1
     name = cli_name()
     try:
-        text, code = capture(compose + ["--profile", "setup", "run", "--rm", "--name", name, "--no-deps", "-T",
-                                        "prepare"], env, PREPARE_TIMEOUT, name)
+        arguments = ["--profile", "setup", "run", "--rm", "--name", name, "--no-deps", "-T", "prepare"]
+        if summary_only:
+            arguments.append("prepare-summary")
+        text, code = capture(compose + arguments, env, PREPARE_TIMEOUT, name)
     except (DockerTimeout, KeyboardInterrupt) as error:
         print(interruption(error), file=out)
         return 1
@@ -831,8 +833,8 @@ def main(argv: list, out=None) -> int:
         except ArgumentError as error:
             print(error_json("invalid_arguments", str(error)), file=out)
             return 3
-    if command == "prepare":
-        return prepare(compose, env, out)
+    if command in ("prepare", "prepare-summary"):
+        return prepare(compose, env, out, summary_only=command == "prepare-summary")
     elif command == "start":
         code = run_to_stderr(compose + start_arguments(), env, START_TIMEOUT)
         if code == 0:
@@ -844,7 +846,7 @@ def main(argv: list, out=None) -> int:
                 body["painel_error"] = "O painel nao iniciou. O worker segue disponivel; consulte stderr."
             print(json.dumps(body, ensure_ascii=False, separators=(",", ":")), file=out)
     elif command == "stop":
-        code = run_to_stderr(compose + ["stop", "worker", "painel"], env, JOB_TIMEOUT)
+        code = run_to_stderr(compose + ["stop", "worker", "painel", "resumidor"], env, JOB_TIMEOUT)
         if code == 0:
             print('{"status":"stopped"}', file=out)
     elif command == "logs":

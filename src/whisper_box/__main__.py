@@ -24,7 +24,7 @@ def date_argument(value: str):
 def main():
     parser = Parser(description="Whisper Box: transcrição local, sem API.")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("prepare", "worker", "health", "painel"):
+    for name in ("prepare", "prepare-summary", "resumidor", "worker", "health", "painel"):
         commands.add_parser(name)
     submit_parser = commands.add_parser("submit")
     submit_parser.add_argument("--input", required=True, type=Path)
@@ -52,6 +52,16 @@ def main():
     if args.command == "prepare":
         from .model import prepare
         response = prepare(settings.models)
+        from .summary_model import enabled, prepare as prepare_summary
+        if enabled():
+            response["resumo"] = prepare_summary(settings.models)
+    elif args.command == "prepare-summary":
+        from .summary_model import prepare
+        response = prepare(settings.models)
+    elif args.command == "resumidor":
+        from .summary import run
+        run(settings)
+        return 0
     elif args.command == "worker":
         from .worker import run
         run(settings)

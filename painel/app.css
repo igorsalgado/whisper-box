@@ -73,19 +73,41 @@ code,pre,.cmd{font-family:ui-monospace,Consolas,monospace}
 .aviso-disco{background:var(--warn-bg);border:1px solid var(--warn-bd);border-radius:8px;padding:6px 10px;color:inherit}
 
 /* tela Transcrições */
-.lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--s2)}
+.tr-cabecalho{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin:4px 0}
+.tr-cabecalho h1{font-size:20px;font-weight:650;letter-spacing:-.4px}
+.tr-contagem{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.tr-legenda{font-size:12.5px;color:var(--muted);margin-bottom:var(--s4)}
+.lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--s3)}
 .lista.velha{opacity:.6}
-.item{position:relative;overflow:hidden;background:var(--card);border:1px solid var(--bd);border-radius:var(--r);padding:10px var(--s2) 10px var(--s3);display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"nome pill" "info data";gap:2px var(--s2);align-items:center;min-width:0;transition:border-color .3s,box-shadow .3s}
-.item.tem-acao{grid-template-columns:minmax(0,1fr) auto 44px;grid-template-areas:"nome pill acao" "info data acao"}
-.item.falhou{grid-template-areas:"nome pill" "info data" "erro erro"}
+.item{position:relative;overflow:hidden;flex:none;background:var(--card);border:1px solid var(--bd);border-radius:var(--r);padding:var(--s3);display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"data pill" "nome nome" "info acao";gap:8px var(--s2);align-items:center;min-width:0;transition:border-color .3s,box-shadow .3s}
+.item.com-nota{grid-template-areas:"data pill" "nome nome" "resumo resumo" "info acao"}
+.item.com-resumo{grid-template-areas:"data pill" "nome nome" "topicos topicos" "resumo resumo" "info acao"}
+.item.falhou{grid-template-areas:"data pill" "nome nome" "erro erro"}
+.item.editando{grid-template-areas:"data pill" "nome nome" "editor editor" "info acao"}
 .item.novo{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
-.item .nome{grid-area:nome;font-size:15px;font-weight:600;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.item .nome{grid-area:nome;font-size:16px;font-weight:650;line-height:1.35;overflow-wrap:anywhere;min-width:0}
 .item .info{grid-area:info;font-size:12.5px;line-height:1.35;color:var(--muted);min-width:0;overflow-wrap:anywhere}
 .item .info.ok{color:var(--ok-text)}
 .item .info.bad{color:var(--danger)}
-.item .data{grid-area:data;justify-self:end;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.item .data{grid-area:data;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .item .pill{grid-area:pill;justify-self:end}
-.item .acao{grid-area:acao}
+.item .acao{grid-area:acao;font-size:12px;padding:6px 10px;justify-self:end;min-height:44px}
+.acoes-transcricao{grid-area:acao;display:flex;align-items:center;justify-self:end;gap:4px}
+.editar-resumo{width:44px;min-width:44px;padding:8px}
+.editor-resumo{grid-area:editor;display:flex;flex-direction:column;gap:6px;padding-top:4px;min-width:0}
+.editor-resumo label{font-size:12px;font-weight:600}
+.editor-resumo input,.editor-resumo textarea{width:100%;min-width:0;font:inherit;font-size:14px;line-height:1.45;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:10px;resize:vertical}
+.editor-resumo input{min-height:44px}
+.editor-dica{font-size:11.5px;color:var(--muted)}
+.editor-erro{font-size:12px;color:var(--danger)}
+.editor-acoes{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
+.editor-acoes .btn{font-size:13px}
+.item .topicos{grid-area:topicos;margin:0;padding:0 0 0 17px;font-size:13px;line-height:1.5;color:var(--fg);overflow-wrap:anywhere}
+.item .topicos li+li{margin-top:3px}
+.item .topicos li::marker{color:var(--muted);font-size:10px}
+.resumo-nota{grid-area:resumo;display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:11.5px;color:var(--muted)}
+.resumo-nota.pendente{color:var(--muted)}
+.resumo-acao{font-size:12px;padding:4px 8px;min-height:44px;color:var(--acc);border-color:transparent;background:transparent;margin-left:auto}
 .item .msg{grid-area:erro;grid-column:1/-1;margin-top:2px;font-size:12.5px;line-height:1.35;color:var(--danger);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .pill{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:var(--r-pill);font-size:12.5px;font-weight:600;white-space:nowrap}
 .pill.queued{background:var(--warn-bg);border:1px solid var(--warn-bd);color:var(--fg)}

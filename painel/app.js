@@ -24,6 +24,7 @@ const ICONS = {
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>',
   check: '<path d="M5 12l5 5 9-10"/>',
+  edit: '<path d="M14 5l5 5M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/>',
   alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',
   spin: '<path d="M12 3a9 9 0 1 0 9 9"/>'
 };
@@ -53,8 +54,8 @@ const Demo = (function () {
     const h = (dias, hh, mm, ss) => { const d = new Date(); d.setDate(d.getDate() - dias); d.setHours(hh, mm, ss || 0, 0); return d.toISOString(); };
     return [
       { job_id: 'demo-1', source_name: 'gravacao-2026-11-20_1523.webm', status: 'running', progress_seconds: 200, created_at: h(0, 15, 23), started_at: h(0, 15, 23, 5) },
-      { job_id: 'demo-2', source_name: 'reuniao-planejamento.webm', status: 'succeeded', created_at: h(0, 14, 5), started_at: h(0, 14, 5, 0), finished_at: h(0, 14, 5, 7), pasta: 'C:\\whisper-box\\saida\\demo-2' },
-      { job_id: 'demo-3', source_name: 'gravacao-2026-11-19_0910.webm', status: 'succeeded', created_at: h(1, 9, 10), started_at: h(1, 9, 10, 0), finished_at: h(1, 9, 13, 12), pasta: 'C:\\whisper-box\\saida\\demo-3' },
+      { job_id: 'demo-2', source_name: 'reuniao-planejamento.webm', status: 'succeeded', created_at: h(0, 14, 5), started_at: h(0, 14, 5, 0), finished_at: h(0, 14, 5, 7), pasta: 'C:\\whisper-box\\saida\\demo-2', resumo: { status: 'succeeded', titulo: 'Planejamento da próxima entrega', topicos: ['Prioridades da próxima sprint.', 'Ajustes no cadastro de clientes.', 'Validação do novo fluxo.'] } },
+      { job_id: 'demo-3', source_name: 'gravacao-2026-11-19_0910.webm', status: 'succeeded', created_at: h(1, 9, 10), started_at: h(1, 9, 10, 0), finished_at: h(1, 9, 13, 12), pasta: 'C:\\whisper-box\\saida\\demo-3', resumo: { status: 'queued' } },
       { job_id: 'demo-4', source_name: 'entrevista-cliente.webm', status: 'failed', created_at: h(2, 18, 40), error: 'Falha ao decodificar o áudio: o arquivo não contém uma faixa de áudio legível (no_audio).' }
     ];
   }
@@ -755,7 +756,7 @@ async function loadTranscricoes() {
   $('trLive').textContent = '';
   lastLista = lista;
   renderTranscricoes(lista);
-  if (!Demo.ativo && lista.some(j => j.status === 'queued' || j.status === 'running')) trTimer = setTimeout(loadTranscricoes, 3000);
+  if (!Demo.ativo && lista.some(j => j.status === 'queued' || j.status === 'running' || ['queued', 'running'].includes(j.resumo && j.resumo.status))) trTimer = setTimeout(loadTranscricoes, 3000);
 }
 function showFb(jobId, txt, err) {
   fb[jobId] = { txt, err: !!err };
@@ -791,14 +792,92 @@ async function pastaAction(j) {
     }
   } finally { pastaBusy[j.job_id] = false; }
 }
+const resumoBusy = {};
+const edicoes = {};
+function focusAction(jobId, action) {
+  const button = Array.from($('trLista').querySelectorAll('button[data-job]')).find(b => b.dataset.job === jobId && b.dataset.action === action);
+  if (button) button.focus({ preventScroll: true });
+}
+function editarResumo(j, titulo) {
+  if (Demo.ativo) { showFb(j.job_id, 'Modo demonstração: nenhuma alteração é feita'); return; }
+  edicoes[j.job_id] = { titulo: j.resumo && j.resumo.titulo || titulo, topicos: (j.resumo && j.resumo.topicos || []).join('\n'), saving: false, erro: '' };
+  renderTranscricoes(lastLista);
+  const field = Array.from($('trLista').querySelectorAll('input[data-job]')).find(input => input.dataset.job === j.job_id);
+  if (field) { field.focus(); field.select(); }
+}
+function editorResumo(j) {
+  const draft = edicoes[j.job_id];
+  const form = mk('form', 'editor-resumo');
+  const tituloId = 'editar-titulo-' + j.job_id;
+  const topicosId = 'editar-topicos-' + j.job_id;
+  const dicaId = 'editar-dica-' + j.job_id;
+  const titleLabel = mk('label', '', 'Título'); titleLabel.htmlFor = tituloId;
+  const title = mk('input'); title.id = tituloId; title.type = 'text'; title.maxLength = 80; title.required = true;
+  title.value = draft.titulo; title.dataset.job = j.job_id; title.dataset.action = 'titulo'; title.disabled = draft.saving;
+  title.addEventListener('input', () => { draft.titulo = title.value; });
+  const topicsLabel = mk('label', '', 'Tópicos'); topicsLabel.htmlFor = topicosId;
+  const topics = mk('textarea'); topics.id = topicosId; topics.rows = 3; topics.maxLength = 362;
+  topics.value = draft.topicos; topics.dataset.job = j.job_id; topics.dataset.action = 'topicos'; topics.disabled = draft.saving;
+  topics.setAttribute('aria-describedby', dicaId);
+  topics.addEventListener('input', () => { draft.topicos = topics.value; });
+  const hint = mk('p', 'editor-dica', 'Até 3 tópicos, um por linha. Até 120 caracteres por tópico.'); hint.id = dicaId;
+  const actions = mk('div', 'editor-acoes');
+  const cancel = mk('button', 'btn', 'Cancelar'); cancel.type = 'button'; cancel.disabled = draft.saving;
+  cancel.addEventListener('click', () => { delete edicoes[j.job_id]; renderTranscricoes(lastLista); focusAction(j.job_id, 'editar'); });
+  const save = mk('button', 'btn primary', draft.saving ? 'Salvando…' : 'Salvar'); save.type = 'submit'; save.disabled = draft.saving;
+  actions.append(cancel, save);
+  form.append(titleLabel, title, topicsLabel, topics, hint);
+  if (draft.erro) { const error = mk('p', 'editor-erro', draft.erro); error.setAttribute('role', 'alert'); form.appendChild(error); }
+  form.appendChild(actions);
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (draft.saving) return;
+    const lines = draft.topicos.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    if (lines.length > 3 || lines.some(s => s.length > 120)) {
+      draft.erro = 'Use até 3 tópicos, com até 120 caracteres cada.';
+      renderTranscricoes(lastLista); return;
+    }
+    draft.saving = true; draft.erro = ''; renderTranscricoes(lastLista);
+    try {
+      const result = await api('PUT', '/api/transcricoes/' + j.job_id + '/resumo', { titulo: draft.titulo.trim(), topicos: lines });
+      j.resumo = result.resumo;
+      delete edicoes[j.job_id];
+      showFb(j.job_id, 'Título e tópicos salvos');
+      await loadTranscricoes();
+      focusAction(j.job_id, 'editar');
+    } catch (error) {
+      draft.saving = false; draft.erro = error.message || 'Não foi possível salvar. Tente novamente.';
+      if (currentRoute === 'transcricoes') renderTranscricoes(lastLista);
+    }
+  });
+  return form;
+}
+async function resumoAction(j) {
+  if (resumoBusy[j.job_id] || Demo.ativo) return;
+  resumoBusy[j.job_id] = true;
+  renderTranscricoes(lastLista);
+  try {
+    const result = await api('POST', '/api/transcricoes/' + j.job_id + '/resumo', {});
+    j.resumo = result.resumo;
+    await loadTranscricoes();
+  } catch (e) {
+    showFb(j.job_id, e.code === 'summary_model_not_ready' ? 'Resumo indisponível neste momento' : 'Não foi possível gerar o título', true);
+  } finally {
+    delete resumoBusy[j.job_id];
+    if (currentRoute === 'transcricoes') renderTranscricoes(lastLista);
+  }
+}
 function renderTranscricoes(lista) {
   const ul = $('trLista');
   // preserva o foco no botão de ação do mesmo job
   const ativo = document.activeElement;
-  const focoJob = ativo && ativo.classList && ativo.classList.contains('acao') ? ativo.dataset.job : '';
+  const focoJob = ativo && ativo.dataset ? ativo.dataset.job : '';
+  const focoTipo = ativo && ativo.dataset ? ativo.dataset.action : '';
+  const selecao = ativo && typeof ativo.selectionStart === 'number' ? [ativo.selectionStart, ativo.selectionEnd] : null;
   ul.textContent = '';
   ul.setAttribute('aria-busy', 'false');
   $('trVazio').hidden = lista.length > 0;
+  $('trContagem').textContent = lista.length ? String(lista.length) : '';
   for (const j of lista) {
     const nomeCompleto = j.source_name || j.job_id;
     const feedback = fb[j.job_id];
@@ -806,11 +885,41 @@ function renderTranscricoes(lista) {
     const temAcao = j.status === 'succeeded' && (!!helper.porta || !!j.pasta);
     const li = mk('li', 'item' + (j.job_id === highlightJob ? ' novo' : '') + (temAcao ? ' tem-acao' : '') + (j.status === 'failed' ? ' falhou' : ''));
     li.dataset.job = j.job_id; li.tabIndex = -1;
-    const nome = mk('div', 'nome', nomeCompleto.replace(/\.[^.]+$/, '') || nomeCompleto); nome.title = nomeCompleto;
+    const resumo = j.resumo || {};
+    const editando = !!edicoes[j.job_id];
+    const temResumo = resumo.status === 'succeeded' && typeof resumo.titulo === 'string';
+    const nomeOriginal = nomeCompleto.replace(/\.[^.]+$/, '') || nomeCompleto;
+    const generico = /^(gravacao-|recording$)/i.test(nomeOriginal);
+    const titulo = temResumo ? resumo.titulo : (generico && j.created_at ? 'Gravação de ' + relDate(j.created_at) : nomeOriginal);
+    const nome = mk('h2', 'nome', titulo); nome.title = nomeCompleto;
     const pill = mk('span', 'pill ' + j.status);
     if (j.status === 'succeeded') pill.append(icon('check', 12));
     pill.append(STATUS_PT[j.status] || j.status);
     li.append(nome, pill);
+
+    if (temResumo && Array.isArray(resumo.topicos) && resumo.topicos.length && !editando) {
+      const topicos = mk('ul', 'topicos');
+      topicos.setAttribute('aria-label', 'Resumo da reunião');
+      for (const topico of resumo.topicos.slice(0, 3)) topicos.appendChild(mk('li', '', String(topico)));
+      li.appendChild(topicos);
+      li.classList.add('com-resumo');
+    }
+    if (editando) { li.appendChild(editorResumo(j)); li.classList.add('editando'); }
+    if (j.status === 'succeeded' && !editando) {
+      const gerando = resumoBusy[j.job_id] || ['queued', 'running'].includes(resumo.status);
+      const textoResumo = temResumo ? (resumo.origem === 'manual' ? 'Editado por você' : 'Resumo automático') : gerando ? 'Gerando título e tópicos…' : resumo.status === 'failed' ? 'Título não gerado' : resumo.status === 'skipped' ? 'Sem fala para resumir' : '';
+      const nota = mk('div', 'resumo-nota' + (gerando ? ' pendente' : ''), textoResumo);
+      if (gerando) nota.prepend(icon('spin', 12, 'spin'));
+      if (['not_requested', 'failed'].includes(resumo.status) || resumoBusy[j.job_id]) {
+        const gerar = mk('button', 'btn resumo-acao', resumo.status === 'failed' ? 'Tentar novamente' : 'Gerar título');
+        gerar.type = 'button'; gerar.dataset.job = j.job_id; gerar.dataset.action = 'resumo';
+        gerar.disabled = !!resumoBusy[j.job_id];
+        gerar.setAttribute('aria-label', (resumo.status === 'failed' ? 'Tentar gerar título de ' : 'Gerar título de ') + titulo);
+        gerar.addEventListener('click', () => resumoAction(j));
+        nota.appendChild(gerar);
+      }
+      if (textoResumo || nota.children.length) { li.appendChild(nota); li.classList.add('com-nota'); }
+    }
 
     let infoTxt = '', infoCls = 'info', infoTitle = '';
     if (j.status === 'succeeded') {
@@ -820,23 +929,34 @@ function renderTranscricoes(lista) {
     else if (j.status === 'queued') infoTxt = 'Aguardando a vez';
     if (feedback) { infoTxt = feedback.txt; infoCls += feedback.err ? ' bad' : ' ok'; infoTitle = ''; }
     const info = mk('div', infoCls, infoTxt); if (infoTitle) info.title = infoTitle;
-    li.appendChild(info);
+    if (infoTxt) li.appendChild(info);
 
     const d = toDate(j.created_at);
     if (d) { const t = mk('time', 'data', relDate(j.created_at)); t.dateTime = d.toISOString(); t.title = fmtDate(j.created_at); li.appendChild(t); }
-    if (temAcao) {
-      const rot = (copiar ? 'Copiar caminho de ' : 'Abrir pasta de ') + nomeCompleto.replace(/\.[^.]+$/, '');
-      const btn = mk('button', 'btn icon acao'); btn.type = 'button'; btn.dataset.job = j.job_id;
+    if (j.status === 'succeeded') {
+      const acoes = mk('div', 'acoes-transcricao');
+      if (temAcao) {
+      const rot = (copiar ? 'Copiar caminho de ' : 'Abrir pasta de ') + titulo;
+      const btn = mk('button', 'btn acao'); btn.type = 'button'; btn.dataset.job = j.job_id; btn.dataset.action = 'pasta';
       btn.setAttribute('aria-label', rot); btn.title = rot;
-      btn.appendChild(icon(feedback && !feedback.err ? 'check' : (copiar ? 'copy' : 'folder'), 22));
+      btn.appendChild(icon(feedback && !feedback.err ? 'check' : (copiar ? 'copy' : 'folder'), 16));
+      btn.appendChild(mk('span', '', copiar ? 'Copiar caminho' : 'Abrir pasta'));
       btn.addEventListener('click', () => { pastaAction(j); });
-      li.appendChild(btn);
+      acoes.appendChild(btn);
+      }
+      const editar = mk('button', 'btn editar-resumo'); editar.type = 'button'; editar.dataset.job = j.job_id; editar.dataset.action = 'editar';
+      editar.disabled = editando;
+      editar.title = 'Editar título e tópicos'; editar.setAttribute('aria-label', 'Editar título e tópicos de ' + titulo);
+      editar.appendChild(icon('edit', 16));
+      editar.addEventListener('click', () => editarResumo(j, temResumo ? resumo.titulo : nomeOriginal));
+      acoes.appendChild(editar);
+      li.appendChild(acoes);
     }
     if (j.status === 'failed') { const m = mk('div', 'msg', fmtErr(j.error) || 'Falha na transcrição.'); m.title = m.textContent; li.appendChild(m); }
     if (j.status === 'running') li.appendChild(mk('div', 'ind'));
     ul.appendChild(li);
   }
-  if (focoJob) { const b = ul.querySelector('button.acao[data-job="' + (window.CSS && CSS.escape ? CSS.escape(focoJob) : focoJob) + '"]'); if (b) b.focus(); }
+  if (focoJob) { const b = Array.from(ul.querySelectorAll('[data-action][data-job]')).find(element => element.dataset.job === focoJob && element.dataset.action === focoTipo); if (b && !b.disabled) { b.focus({ preventScroll: true }); if (selecao && b.setSelectionRange) b.setSelectionRange(selecao[0], selecao[1]); } }
   if (highlightJob && lista.some(j => j.job_id === highlightJob)) {
     const n = ul.querySelector('.novo');
     if (n) {

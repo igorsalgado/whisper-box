@@ -33,6 +33,17 @@ class Store:
                 );
                 CREATE UNIQUE INDEX IF NOT EXISTS active_fingerprint ON jobs(fingerprint)
                     WHERE status IN ('queued','running','succeeded');
+                CREATE TABLE IF NOT EXISTS summaries (
+                    job_id TEXT PRIMARY KEY,
+                    fingerprint TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    payload TEXT,
+                    origin TEXT NOT NULL DEFAULT 'automatic',
+                    source_hash TEXT,
+                    error_code TEXT,
+                    updated_at REAL NOT NULL,
+                    attempts INTEGER NOT NULL DEFAULT 0
+                );
             """)
             # Migração aditiva: instante do último progresso, usado pelo healthcheck.
             columns = {row["name"] for row in db.execute("PRAGMA table_info(jobs)")}
@@ -41,6 +52,14 @@ class Store:
                     db.execute("ALTER TABLE jobs ADD COLUMN progress_at REAL")
                 except sqlite3.OperationalError:  # outro processo migrou primeiro
                     pass
+            summary_columns = {row["name"] for row in db.execute("PRAGMA table_info(summaries)")}
+            for name, definition in (("origin", "TEXT NOT NULL DEFAULT 'automatic'"),
+                                     ("source_hash", "TEXT")):
+                if name not in summary_columns:
+                    try:
+                        db.execute(f"ALTER TABLE summaries ADD COLUMN {name} {definition}")
+                    except sqlite3.OperationalError:
+                        pass
 
     @contextmanager
     def connection(self):
@@ -123,6 +142,7 @@ class Store:
             if row["status"] in ("queued", "running"):
                 raise BoxError("job_active", "O trabalho está na fila ou em processamento; aguarde terminar.", 3)
             db.execute("DELETE FROM jobs WHERE id=?", (job_id,))
+            db.execute("DELETE FROM summaries WHERE job_id=?", (job_id,))
         return True
 
     def claim(self):

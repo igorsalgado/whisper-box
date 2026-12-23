@@ -94,11 +94,11 @@ class WrapperTest(CallMixin, unittest.TestCase):
         self.assertEqual(json.loads(lines[0]), {'status': 'ready',
                                                 'painel_url': 'http://127.0.0.1:8765/'})
         self.assertIn('--wait', calls[0][0])
-        self.assertEqual(calls[0][0][-1], 'worker')
+        self.assertEqual(calls[0][0][-2:], ['worker', 'resumidor'])
         self.assertEqual(calls[1][0][-1], 'painel')
         code, lines, calls = self.call(['stop'], [completed(0)])
         self.assertEqual((code, lines), (0, ['{"status":"stopped"}']))
-        self.assertEqual(calls[0][0][-3:], ['stop', 'worker', 'painel'])
+        self.assertEqual(calls[0][0][-4:], ['stop', 'worker', 'painel', 'resumidor'])
         code, lines, _ = self.call(['stop'], [completed(1)])
         self.assertEqual(code, 1)
         self.assertEqual(json.loads(lines[-1])['error']['code'], 'docker_error')
@@ -228,7 +228,7 @@ class PanelCommandTest(CallMixin, unittest.TestCase):
         error = json.loads(lines[0])['error']
         self.assertEqual(error['code'], 'browser_not_found')
         self.assertIn('http://127.0.0.1:8765/', error['message'])
-        self.assertEqual((calls[0][0][-1], calls[1][0][-1]), ('worker', 'painel'))
+        self.assertEqual((calls[0][0][-2:], calls[1][0][-1]), (['worker', 'resumidor'], 'painel'))
 
     def test_invalid_ports_return_invalid_arguments_before_docker(self):
         for name in ('WHISPER_BOX_PAINEL_PORT', 'WHISPER_BOX_AJUDANTE_PORT'):
@@ -791,7 +791,7 @@ class HostJoinTest(unittest.TestCase):
 class LifecycleArgumentsTest(unittest.TestCase):
     def test_start_and_painel_arguments(self):
         self.assertEqual(wrapper.start_arguments(),
-                         ['up', '-d', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', '90', 'worker'])
+                         ['up', '-d', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', '90', 'worker', 'resumidor'])
         self.assertEqual(wrapper.painel_arguments(),
                          ['up', '-d', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', '30', 'painel'])
 

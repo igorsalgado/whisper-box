@@ -1,4 +1,6 @@
 # Ambiente de referência validado em Python 3.12 / Linux amd64.
+# Binário de resumo: llama.cpp b6500/a7a98e0fffed794396b3fbad4dcdbbc184963645 (Dockerfile).
+# Modelo de resumo: ggml-org/Qwen3-0.6B-GGUF, Q4_0 (summary_model.py; download no prepare).
 anyio==4.16.0
 av==19.0.2
 click==8.5.1

@@ -26,6 +26,7 @@ x-runtime: &runtime
     WHISPER_BOX_OUTPUT: /output
     WHISPER_BOX_MODELS: /models
     WHISPER_BOX_HOST_ROOT: ${WHISPER_BOX_HOST_ROOT:-}
+    WHISPER_BOX_SUMMARY: ${WHISPER_BOX_SUMMARY:-1}
   volumes: &storage
     - state:/state
     - ./entrada:/input
@@ -111,6 +112,20 @@ services:
     <<: *runtime
     profiles: [tools]
     command: [--help]
+
+  # Identificação por texto, independente do Whisper. Sem rede e sem escrita em saida/.
+  resumidor:
+    <<: *runtime
+    command: [resumidor]
+    cpus: 2
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    volumes:
+      - state:/state
+      - ./saida:/output:ro
+      - ./modelos:/models:ro
+    restart: "on-failure:3"
+    stop_grace_period: 20s
 
   prepare:
     <<: *runtime

@@ -80,12 +80,12 @@ class PainelTest(unittest.TestCase):
     def staging(self):
         return self.settings.inputs / '.gravacoes'
 
-    def publish(self, job_id):
+    def publish(self, job_id, text=None):
         job = Store(self.settings.state).get(job_id)
         destination = self.settings.outputs / job_id
         destination.mkdir()
         for name in ARTIFACTS.values():
-            (destination / name).write_text('conteúdo ' + name, encoding='utf-8')
+            (destination / name).write_text(text if text is not None and name == 'transcricao.txt' else 'conteúdo ' + name, encoding='utf-8')
         (destination / 'manifest.json').write_text(json.dumps({
             'fingerprint': job['fingerprint'],
             'sha256': {name: sha256_file(destination / name) for name in ARTIFACTS.values()}}))
@@ -372,6 +372,40 @@ class PainelTest(unittest.TestCase):
         self.assertEqual(self.call('GET', '/api/transcricoes/' + '0' * 32)[0], 404)
 
     # -- estáticos -------------------------------------------------------
+    def test_summary_api_is_additive_idempotent_and_protected(self):
+        from test_summary import fake_summary_model
+        from whisper_box import summary
+        job_id = self.enqueue_job()
+        self.publish(job_id, 'Cadastro de clientes. Revisão do formulário de cadastro de clientes.')
+        store = Store(self.settings.state)
+        store.claim()
+        store.finish(job_id)
+        route = '/api/transcricoes/' + job_id + '/resumo'
+        self.assertEqual(self.call('POST', '/api/transcricoes/' + '0' * 32 + '/resumo')[0], 404)
+        self.assertEqual(self.call('POST', route)[0], 503)
+        with fake_summary_model(self.settings.models):
+            self.assertEqual(self.call('GET', '/api/transcricoes')[1]['transcricoes'][0]['resumo']['status'], 'not_requested')
+            self.assertEqual(self.call('POST', route, headers={'Host': HOST})[0], 403)
+            self.assertEqual(self.call('POST', route, headers={**SAFE, 'Origin': 'https://externo.test'})[0], 403)
+            for _ in range(2):
+                code, body = self.call('POST', route)
+                self.assertEqual((code, body['resumo']['status']), (202, 'queued'))
+            item = summary.claim(store)
+            from contextlib import redirect_stderr
+            import io
+            with redirect_stderr(io.StringIO()):
+                summary.process(self.settings, store, item,
+                                lambda *_: {'titulo': 'Cadastro de clientes', 'topicos': ['Revisão do formulário.']})
+            result = self.call('GET', '/api/transcricoes')[1]['transcricoes'][0]
+            detail = self.call('GET', '/api/transcricoes/' + job_id)[1]
+            self.assertEqual(result['resumo'], detail['resumo'])
+            self.assertEqual(result['resumo']['titulo'], 'Cadastro de clientes')
+            self.assertNotIn('error', result)
+            self.assertEqual(result['status'], 'succeeded')
+            self.assertIn('downloads', detail)
+            pending = self.enqueue_job(b'outro audio')
+            self.assertEqual(self.call('POST', '/api/transcricoes/' + pending + '/resumo')[0], 409)
+
     def test_static_files_and_mime_types(self):
         response, data = self.call('GET', '/', raw=True)
         self.assertEqual((response.status, data), (200, b'<h1>painel</h1>'))
@@ -379,6 +413,23 @@ class PainelTest(unittest.TestCase):
         response, _ = self.call('GET', '/app.js', raw=True)
         self.assertTrue(response.getheader('Content-Type').startswith('text/javascript'))
         self.assertEqual(self.call('GET', '/nao-existe.css')[0], 404)
+
+    def test_manual_summary_without_model_is_safe_and_persistent(self):
+        job_id = self.enqueue_job()
+        self.publish(job_id)
+        store = Store(self.settings.state)
+        store.claim()
+        store.finish(job_id)
+        route = '/api/transcricoes/' + job_id + '/resumo'
+        value = {'titulo': 'Título manual <script>alert(1)</script>', 'topicos': ['Tópico editado.']}
+        self.assertEqual(self.call('PUT', route, value, headers={'Host': HOST})[0], 403)
+        self.assertEqual(self.call('PUT', route, value, headers={**SAFE, 'Origin': 'https://externo.test'})[0], 403)
+        self.assertEqual(self.call('PUT', route, {'titulo': 'x' * 81, 'topicos': []})[0], 400)
+        code, body = self.call('PUT', route, value)
+        self.assertEqual((code, body['resumo']['origem']), (200, 'manual'))
+        self.assertEqual(self.call('GET', '/api/transcricoes')[1]['transcricoes'][0]['resumo'], body['resumo'])
+        self.assertEqual(self.call('GET', '/api/transcricoes/' + job_id)[1]['resumo']['titulo'], value['titulo'])
+        self.assertEqual(self.call('GET', '/api/transcricoes/' + job_id + '/arquivos/text', raw=True)[0].status, 200)
 
     def test_path_traversal_is_blocked(self):
         for path in ('/../segredo.txt', '/%2e%2e/segredo.txt', '/..%2fsegredo.txt',
