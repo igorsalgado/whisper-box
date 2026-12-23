@@ -2,6 +2,25 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### Adicionado
+
+- **Título e tópicos automáticos locais:** Qwen3 0.6B Q4_0 com llama.cpp, em serviço `resumidor` sem rede, após transcrição concluída. Persistência e cache próprios no SQLite, sem modificar os artefatos do Whisper nem resumir o histórico em massa.
+- **Edição manual no card:** título e tópicos com Salvar/Cancelar, preservação do rascunho durante atualização e prioridade sobre gerações automáticas.
+- **`prepare-summary`:** prepara apenas o Qwen, com revisão e SHA-256 fixados; `prepare` também o inclui, salvo com `WHISPER_BOX_SUMMARY=0`.
+- **Documentação dos fluxos:** [serviços, filas, ciclo de RAM, edição e recuperação](docs/fluxos.md), com diagramas e imagem atualizada de Transcrições no README.
+
+### Alterado
+
+- **Transcrições:** cards com título, tópicos, estado independente do resumo e acesso à pasta; atualização continua enquanto a identificação estiver pendente.
+- **RAM entre trabalhos:** cada transcrição usa um filho `spawn` e libera o Whisper antes de concluir. Uma trava compartilhada serializa Whisper e Qwen; áudios pendentes têm prioridade sobre o próximo resumo. Cada transcrição volta a carregar o modelo; parâmetros, `pipeline_version` e deduplicação do Whisper permanecem iguais.
+- **Ciclo dos serviços:** `start` e `painel` iniciam worker, resumidor e servidor do painel; `transcribe` garante worker e resumidor sem abrir painel; `stop` para os três e preserva dados. Os containers leves permanecem ativos até a parada explícita.
+
+### Validação
+
+- **227 testes** aprovados em Docker, sem rede. Ensaio isolado com Whisper real: memória após concluir de 2,18 GiB para 41,54 MiB; pico individual semelhante. Metodologia, custo de recarga e limites em [VALIDACAO.md](docs/VALIDACAO.md#otimização-de-ram--21122026).
+
 ## [1.1.0] — 2026-11-23
 
 Motor com o Whisper `large-v3-turbo`: transcrição mais fiel em fala coloquial, ainda 100% local e em CPU.
